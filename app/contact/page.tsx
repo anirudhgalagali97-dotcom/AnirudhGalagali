@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <ContactPage />;
+  return <ContactPage direct={Boolean(process.env.RESEND_API_KEY)} />;
 }

@@ -2,268 +2,196 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { Magnetic } from "@/components/experience/magnetic";
+import { DISCIPLINES } from "@/lib/projects";
 
-const LINKS = [
-  { href: "/work", label: "Work" },
-  { href: "/contact", label: "Contact" },
-];
+const EASE = [0.16, 1, 0.3, 1] as const;
+type Crumb = { text: string; href?: string };
+
+/** Where the visitor is, by page. On Home it comes from the `data-nav-section` in view. */
+function crumbsFor(pathname: string, section: string): Crumb[] {
+  if (pathname === "/") return section ? [{ text: section }] : [];
+  if (pathname === "/work") return [{ text: "Work" }];
+  if (pathname === "/contact") return [{ text: "Contact" }];
+  if (pathname === "/templates") return [{ text: "Work", href: "/work" }, { text: "Templates" }];
+  const discipline = DISCIPLINES.find((d) => pathname === `/work/${d.id}`);
+  return discipline ? [{ text: "Work", href: "/work" }, { text: discipline.title }] : [{ text: "Not found" }];
+}
 
 /**
- * Dynamic Sky Capsule navbar:
- * - At rest: collapses cleanly to a single minimal frosted pill showing only `anirudh.`.
- * - On hover / focus-within (or tap toggle on touch devices): smoothly expands to reveal
- *   a tiny `● Available` tag tucked right beside `anirudh.`, a hairline divider, and compact
- *   `Work` / `Contact` links with subtle sliding pill hover & active states.
- * - Preserves `[data-nav-brand-text]` at the exact left anchor for the intro wordmark handoff.
+ * One small capsule that says where you are; the business card holds the doors to Work and Contact.
+ *  - At the top of Home it is just `anirudh.` (where the intro's wordmark lands).
+ *  - Anywhere else it folds to `a.` followed by the current place, rolling as that changes.
+ *  - Its outline draws itself with the scroll, and the dot hops whenever you arrive somewhere new.
  */
 export function Nav() {
   const pathname = usePathname();
-  const [hidden, setHidden] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
-  const [isTouch, setIsTouch] = useState(false);
-  const lastY = useRef(0);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const home = pathname === "/";
+  const [section, setSection] = useState("");
+  const [lit, setLit] = useState(false);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const traceRef = useRef<SVGRectElement>(null);
 
   useEffect(() => {
-    setIsTouch(matchMedia("(hover: none), (pointer: coarse)").matches);
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 24);
-      if (Math.abs(y - lastY.current) > 6) {
-        setHidden(y > lastY.current && y > 260 && !open);
-        lastY.current = y;
+    const read = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+      if (traceRef.current) {
+        traceRef.current.style.strokeDashoffset = String(1 - p);
+        traceRef.current.style.opacity = p > 0.004 ? "1" : "0";
       }
+      let current = "";
+      document.querySelectorAll<HTMLElement>("[data-nav-section]").forEach((el) => {
+        if (el.getBoundingClientRect().top < innerHeight * 0.45) current = el.dataset.navSection ?? "";
+      });
+      setSection(current);
     };
-    onScroll();
-    addEventListener("scroll", onScroll, { passive: true });
-    return () => removeEventListener("scroll", onScroll);
-  }, [open]);
-
-  // Close & unhide on route change
-  useEffect(() => {
-    setHidden(false);
-    setOpen(false);
-    setHoveredHref(null);
+    read();
+    addEventListener("scroll", read, { passive: true });
+    addEventListener("resize", read, { passive: true });
+    return () => {
+      removeEventListener("scroll", read);
+      removeEventListener("resize", read);
+    };
   }, [pathname]);
 
-  // Dismiss on outside tap (touch) or Escape
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    const onDocDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDocDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDocDown);
-    };
-  }, [open]);
+  const crumbs = crumbsFor(pathname, home ? section : "");
+  const place = crumbs.map((c) => c.text).join(" / ");
+  const folded = crumbs.length > 0 && !lit;
 
-  const handleEnter = () => {
-    if (isTouch) return;
-    if (closeTimer.current) {
-      clearTimeout(closeTimer.current);
-      closeTimer.current = null;
-    }
-    setOpen(true);
+  const onMove = (e: React.PointerEvent) => {
+    const el = pillRef.current;
+    if (!el || e.pointerType === "touch") return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    el.style.setProperty("--my", `${e.clientY - r.top}px`);
   };
-
-  const handleLeave = () => {
-    if (isTouch) return;
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = setTimeout(() => {
-      setOpen(false);
-      setHoveredHref(null);
-    }, 150);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    };
-  }, []);
-
-  const surface =
-    open || scrolled
-      ? "bg-white/84 border-white/95 shadow-[0_18px_40px_-16px_rgba(11,27,51,0.36),0_4px_12px_-6px_rgba(11,27,51,0.12),inset_0_1px_0_#fff]"
-      : "bg-white/60 border-white/85 shadow-[0_10px_28px_-14px_rgba(11,27,51,0.26),inset_0_1px_0_rgba(255,255,255,0.92)]";
 
   return (
-    <motion.header
-      initial={false}
-      animate={{ y: hidden ? "-125%" : "0%" }}
-      transition={{ type: "spring", stiffness: 260, damping: 32 }}
-      className="nav-shell pointer-events-none fixed inset-x-0 top-0 z-50 px-4 pt-4 sm:px-6 sm:pt-5"
-    >
-      <div className="mx-auto flex max-w-[1440px] items-center justify-start">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-4 sm:pt-5">
+      <Magnetic strength={0.16} className="pointer-events-auto">
         <div
-          ref={containerRef}
-          onPointerEnter={handleEnter}
-          onPointerLeave={handleLeave}
-          onFocusCapture={() => {
-            if (!isTouch) setOpen(true);
-          }}
-          onBlurCapture={(e) => {
-            if (!isTouch && !containerRef.current?.contains(e.relatedTarget as Node | null)) {
-              setOpen(false);
-              setHoveredHref(null);
-            }
-          }}
-          className={`nav-capsule nav-brand-pill pointer-events-auto relative inline-flex h-[46px] items-center overflow-hidden rounded-full border backdrop-blur-xl transition-[background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${surface}`}
+          ref={pillRef}
+          data-cursor="quiet"
+          data-folded={folded}
+          data-lit={lit}
+          onPointerMove={onMove}
+          onPointerEnter={(e) => e.pointerType !== "touch" && setLit(true)}
+          onPointerLeave={() => setLit(false)}
+          className="nav-pill nav-brand-pill"
         >
-          {/* Ambient top specular shimmer when expanded */}
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent transition-opacity duration-500 ${
-              open ? "opacity-100" : "opacity-55"
-            }`}
-          />
+          <svg className="nav-trace" aria-hidden="true">
+            <rect ref={traceRef} x="0.75" y="0.75" rx="17.75" pathLength={1} />
+          </svg>
 
-          {/* Primary `anirudh.` homepage button (exact landing anchor for intro morph) */}
           <Link
             href="/"
-            aria-label="Anirudh Galagali, home"
-            data-nav-brand
-            className="relative z-10 inline-flex h-full shrink-0 items-center rounded-full px-5 outline-none transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#086bd9]"
+            aria-label={home ? "Anirudh Galagali, back to top" : "Anirudh Galagali, home"}
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && setLit(true)}
+            onBlur={() => setLit(false)}
+            className="nav-brand"
           >
-            <span
-              data-nav-brand-text
-              className="nav-brand-gate relative inline-flex items-baseline whitespace-nowrap text-[21px] font-bold leading-none tracking-[-0.055em] text-[#0b1b33]"
-            >
-              <span>anirudh</span>
-              <span className="text-[#086bd9]">.</span>
+            <span data-nav-brand-text className="nav-brand-gate nav-word" aria-hidden="true">
+              <span className="nav-letters">
+                <Letter c="a" i={0} />
+                <span className="nav-tail">
+                  <span>
+                    {"nirudh".split("").map((c, i) => (
+                      <Letter key={i} c={c} i={i + 1} />
+                    ))}
+                  </span>
+                </span>
+              </span>
+              {/* remounts on arrival, which replays the hop */}
+              <span key={place} className={`nav-dot ${place ? "nav-dot--hop" : ""}`}>
+                .
+              </span>
             </span>
           </Link>
 
-          {/* Expanding drawer: `● Available` tag (hover-only) + divider + small `Work` / `Contact` links */}
-          <AnimatePresence initial={false}>
-            {open && (
-              <motion.div
-                key="nav-drawer"
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: "auto", opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={{
-                  width: { duration: 0.44, ease: [0.16, 1, 0.3, 1] },
-                  opacity: { duration: 0.26, ease: "easeOut" },
-                }}
-                className="flex h-full shrink-0 items-center overflow-hidden"
+          <AnimatePresence initial={false} mode="popLayout">
+            {crumbs.map((c, i) => (
+              <motion.span
+                key={i}
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: EASE }}
+                className="nav-crumb"
               >
-                <div className="flex items-center gap-2 pr-2 sm:gap-2.5 sm:pr-2.5">
-                  {/* Small Available tag tucked right beside `anirudh.` — visible only on hover */}
-                  <motion.span
-                    initial={{ opacity: 0, x: -6, scale: 0.9 }}
-                    animate={{ opacity: 1, x: 0, scale: 1 }}
-                    exit={{ opacity: 0, x: -4, scale: 0.92 }}
-                    transition={{ duration: 0.3, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#1fbf6a]/28 bg-[#ecfdf4]/90 px-2.5 py-1 font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#147a44]"
-                  >
-                    <span className="live-dot !h-[5.5px] !w-[5.5px]" aria-hidden="true" />
-                    Available
-                  </motion.span>
-
-                  {/* Hairline divider */}
-                  <motion.span
-                    aria-hidden="true"
-                    initial={{ scaleY: 0, opacity: 0 }}
-                    animate={{ scaleY: 1, opacity: 1 }}
-                    exit={{ scaleY: 0, opacity: 0 }}
-                    transition={{ duration: 0.28, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                    className="h-4 w-px shrink-0 origin-center bg-[#0b1b33]/14"
-                  />
-
-                  {/* Compact Work & Contact links with subtle sliding pill */}
-                  <nav
-                    aria-label="Primary"
-                    onPointerLeave={() => setHoveredHref(null)}
-                    className="flex items-center gap-0.5"
-                  >
-                    {LINKS.map((l, idx) => {
-                      const active = pathname.startsWith(l.href);
-                      const isHover = hoveredHref === l.href && !active;
-                      return (
-                        <motion.div
-                          key={l.href}
-                          initial={{ opacity: 0, x: -8 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -6 }}
-                          transition={{
-                            duration: 0.3,
-                            delay: 0.09 + idx * 0.045,
-                            ease: [0.16, 1, 0.3, 1],
-                          }}
-                        >
-                          <Link
-                            href={l.href}
-                            aria-current={active ? "page" : undefined}
-                            onPointerEnter={() => setHoveredHref(l.href)}
-                            className="relative inline-flex items-center whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold tracking-[-0.01em] text-[#1f3b61] outline-none transition-all duration-250 hover:text-[#0b1b33] active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-[#086bd9]"
-                          >
-                            {active && (
-                              <motion.span
-                                layoutId="nav-active"
-                                className="absolute inset-0 rounded-full bg-gradient-to-b from-[#173f6f] to-[#0b1b33] shadow-[0_4px_12px_-4px_rgba(11,27,51,0.5)]"
-                                transition={{ type: "spring", stiffness: 400, damping: 32 }}
-                              />
-                            )}
-                            {isHover && (
-                              <motion.span
-                                layoutId="nav-hover"
-                                className="absolute inset-0 rounded-full bg-[#0b1b33]/[0.07]"
-                                transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                              />
-                            )}
-                            <span
-                              className={`relative z-10 transition-colors duration-250 ${
-                                active ? "text-[#f3f1ec]" : ""
-                              }`}
-                            >
-                              {l.label}
-                            </span>
-                          </Link>
-                        </motion.div>
-                      );
-                    })}
-                  </nav>
-                </div>
-              </motion.div>
-            )}
+                {i > 0 && <span className="nav-slash">/</span>}
+                <Roll crumb={c} current={i === crumbs.length - 1} />
+              </motion.span>
+            ))}
           </AnimatePresence>
-
-          {/* Compact tap toggle shown ONLY on touch devices so mobile users can expand cleanly */}
-          {isTouch && (
-            <button
-              type="button"
-              onClick={() => setOpen((v) => !v)}
-              aria-expanded={open}
-              aria-label={open ? "Close navigation menu" : "Open navigation menu"}
-              className="relative z-10 mr-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#0b1b33]/10 bg-white/60 text-[#0b1b33] outline-none transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-[#086bd9]"
-            >
-              <span
-                className={`block text-[16px] font-medium leading-none transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                  open ? "rotate-45" : ""
-                }`}
-              >
-                +
-              </span>
-            </button>
-          )}
         </div>
-      </div>
-    </motion.header>
+      </Magnetic>
+      <span className="sr-only" aria-live="polite">
+        {place}
+      </span>
+    </header>
+  );
+}
+
+/** A letter with its blue twin waiting underneath; hovering the capsule rolls one up over the other. */
+function Letter({ c, i }: { c: string; i: number }) {
+  return (
+    <span className="nav-letter" style={{ "--i": i } as CSSProperties}>
+      {c}
+      <i>{c}</i>
+    </span>
+  );
+}
+
+/** Text that rolls letter by letter to its next value while the space around it springs to fit. */
+function Roll({ crumb, current }: { crumb: Crumb; current: boolean }) {
+  const sizer = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => sizer.current && setWidth(Math.ceil(sizer.current.getBoundingClientRect().width) + 1);
+    measure();
+    document.fonts?.ready.then(measure);
+  }, [crumb.text]);
+
+  const body = (
+    <motion.span
+      className="nav-roll"
+      initial={{ width: 0 }}
+      animate={{ width: width ?? 0 }}
+      transition={{ type: "spring", stiffness: 260, damping: 30 }}
+    >
+      <span ref={sizer} className="nav-roll__sizer">
+        {/* measured letter by letter, exactly as it is drawn below */}
+        {Array.from(crumb.text).map((ch, i) => (
+          <span key={i}>{ch}</span>
+        ))}
+      </span>
+      <AnimatePresence initial={false}>
+        <motion.span key={crumb.text} className="nav-roll__line" initial="below" animate="in" exit="above">
+          {Array.from(crumb.text).map((ch, i) => (
+            <motion.span
+              key={i}
+              variants={{ below: { y: "115%", opacity: 0 }, in: { y: "0%", opacity: 1 }, above: { y: "-115%", opacity: 0 } }}
+              transition={{ duration: 0.55, delay: i * 0.012, ease: EASE }}
+            >
+              {ch}
+            </motion.span>
+          ))}
+        </motion.span>
+      </AnimatePresence>
+    </motion.span>
+  );
+
+  return crumb.href && !current ? (
+    <Link href={crumb.href} className="nav-place nav-place--link" aria-label={crumb.text}>
+      {body}
+    </Link>
+  ) : (
+    <span className="nav-place" aria-hidden="true">
+      {body}
+    </span>
   );
 }

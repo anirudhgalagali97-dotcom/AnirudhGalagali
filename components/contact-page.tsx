@@ -3,14 +3,15 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { EMAIL, IstClock, SOCIALS, SectionLabel, SiteShell } from "@/components/site-layout";
+import { IstClock, SOCIALS, SectionLabel, SiteShell } from "@/components/site-layout";
 import { useReveals } from "@/components/motion/use-reveals";
+import { ScrollText } from "@/components/ui/text-scroll-animation";
 import { Magnetic } from "@/components/experience/magnetic";
+import { EMAIL, PROJECT_TYPES, TIMELINES } from "@/lib/site";
 
-const TYPES = ["Website", "Web / SaaS app", "Mobile app", "AI / RAG system", "Business automation", "Not sure yet"];
-const TIMELINES = ["ASAP", "1–3 months", "3+ months", "Just exploring"];
 
-export default function ContactPage() {
+/** `direct`: the server can deliver messages itself; otherwise the visitor's mail app is used. */
+export default function ContactPage({ direct }: { direct: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useReveals(ref);
 
@@ -18,7 +19,9 @@ export default function ContactPage() {
   const [types, setTypes] = useState<string[]>([]);
   const [timeline, setTimeline] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [sent, setSent] = useState(false);
+  const [company, setCompany] = useState(""); // honeypot
+  const [sent, setSent] = useState<false | "direct" | "mail">(false);
+  const [sending, setSending] = useState(false);
 
   const copy = async () => {
     try {
@@ -33,9 +36,7 @@ export default function ContactPage() {
   const toggle = (t: string) => setTypes((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]));
   const valid = form.name.trim() && /\S+@\S+\.\S+/.test(form.email) && form.message.trim().length > 3;
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
+  const openMailApp = () => {
     const subject = `New project: ${types.length ? types.join(", ") : "Hello"} — ${form.name}`;
     const body = [
       `Name: ${form.name}`,
@@ -48,16 +49,40 @@ export default function ContactPage() {
       .filter((l) => l !== null)
       .join("\n");
     location.href = `mailto:${EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    setSent(true);
+    setSent("mail");
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valid || sending) return;
+    if (!direct) return openMailApp();
+    setSending(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, types, timeline, company }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setSent("direct");
+      setForm({ name: "", email: "", message: "" });
+      setTypes([]);
+      setTimeline(null);
+    } catch {
+      openMailApp(); // never lose a message: hand it to the visitor’s mail app
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
-    <SiteShell>
+    <SiteShell closing="work">
       <div ref={ref} className="mx-auto w-full max-w-[1440px] px-5 pb-28 pt-32 sm:px-10 sm:pb-40 sm:pt-40">
         <SectionLabel n="03">Contact</SectionLabel>
 
-        <h1 className="display mt-8 text-[clamp(3.4rem,12.5vw,12rem)]" data-split>
-          Let&apos;s make it <span className="text-[var(--blue)]">real.</span>
+        <h1 className="display mt-8 text-[clamp(3.4rem,11.7vw,11rem)]">
+          <ScrollText text="Let’s make it real." accent="real." onLoad />
         </h1>
 
         <div className="mt-16 grid gap-16 sm:mt-24 lg:grid-cols-12 lg:gap-12">
@@ -65,7 +90,7 @@ export default function ContactPage() {
           <aside className="lg:col-span-5">
             <p className="max-w-[26em] text-[19px] leading-[1.6] text-[var(--muted)]" data-fade>
               Whether you need a new website, a custom application, an AI-powered tool or an automated business workflow,
-              let&apos;s discuss your project.
+              let’s discuss your project.
             </p>
 
             <div className="mt-12" data-fade="0.1">
@@ -146,6 +171,7 @@ export default function ContactPage() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -24 }}
                     transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                    role="status"
                     className="flex min-h-[480px] flex-col justify-between"
                   >
                     <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--night)] text-[var(--paper)]">
@@ -153,10 +179,12 @@ export default function ContactPage() {
                     </span>
                     <div>
                       <p className="text-[clamp(2rem,4vw,3.2rem)] font-semibold leading-[1] tracking-[-0.045em]">
-                        Your mail app should be open.
+                        {sent === "direct" ? "Message sent." : "Your mail app should be open."}
                       </p>
                       <p className="mt-4 max-w-[28em] text-[17px] leading-[1.6] text-[var(--muted)]">
-                        Everything is filled in, just hit send. If nothing opened, write to {EMAIL} directly.
+                        {sent === "direct"
+                          ? "Thank you. It’s in my inbox, and I’ll reply by email."
+                          : `Everything is filled in, just hit send. If nothing opened, write to ${EMAIL} directly.`}
                       </p>
                       <button type="button" onClick={() => setSent(false)} className="label hover-line mt-8 text-[var(--night)]">
                         ← Back to the form
@@ -174,9 +202,9 @@ export default function ContactPage() {
                     noValidate
                   >
                     <fieldset>
-                      <legend className="label text-[var(--muted)]">I&apos;m interested in</legend>
+                      <legend className="label text-[var(--muted)]">I’m interested in</legend>
                       <div className="mt-4 flex flex-wrap gap-2">
-                        {TYPES.map((t) => (
+                        {PROJECT_TYPES.map((t) => (
                           <button key={t} type="button" aria-pressed={types.includes(t)} onClick={() => toggle(t)} className="chip">
                             {t}
                           </button>
@@ -218,6 +246,10 @@ export default function ContactPage() {
                       <label htmlFor="message">Tell me about the idea</label>
                     </div>
 
+                    <div className="absolute -left-[9999px]" aria-hidden="true">
+                      <input name="company" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
+                    </div>
+
                     <fieldset className="mt-8">
                       <legend className="label text-[var(--muted)]">Timeline</legend>
                       <div className="mt-4 flex flex-wrap gap-2">
@@ -237,11 +269,13 @@ export default function ContactPage() {
 
                     <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
                       <p className="max-w-[20em] text-[13px] leading-[1.5] text-[var(--muted)]">
-                        Opens your mail app with everything filled in. Nothing is stored on this site.
+                        {direct
+                          ? "Goes straight to my inbox. Nothing is stored on this site."
+                          : "Opens your mail app with everything filled in. Nothing is stored on this site."}
                       </p>
                       <Magnetic>
-                        <button type="submit" className="btn-night" disabled={!valid}>
-                          Send message <ArrowUpRight size={17} />
+                        <button type="submit" className="btn-night" disabled={!valid || sending}>
+                          {sending ? "Sending…" : "Send message"} <ArrowUpRight size={17} />
                         </button>
                       </Magnetic>
                     </div>

@@ -1,0 +1,43 @@
+/* /templates: one fixed screen; components/templates/drift.ts moves everything on it */
+html:has(.drift) { overflow: hidden; scrollbar-gutter: auto; overscroll-behavior: none; }
+.drift { position: relative; height: 100svh; overflow: clip; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+.drift__title { position: absolute; z-index: 2; left: 20px; top: 88px; right: 20px; pointer-events: none; }
+.drift__title h1 { font-size: 12.4vw; white-space: nowrap; }
+.drift__title p { margin-top: 8px; max-width: 25em; font-size: 15px; line-height: 1.45; color: var(--muted); }
+@media (min-width: 768px) {
+  .drift__title { left: 50%; top: 50%; right: auto; width: max-content; translate: -50% -50%; text-align: center; }
+  .drift__title { transition: opacity 0.45s ease; }
+  .drift[data-open="true"] .drift__title { opacity: 0.1; }
+  .drift__title h1 { font-size: clamp(3.2rem, min(6.4vw, 12svh), 8rem); }
+  .drift__title p { margin: 10px auto 0; max-width: 27em; font-size: clamp(14px, 1.15vw, 19px); }
+}
+
+/* laid out at its opened size (--card) and scaled down, so it is always sharp */
+.drift__card { position: absolute; left: 0; top: 0; width: var(--card, 400px); opacity: 0; }
+.drift__card button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border-radius: calc(var(--card, 400px) * 0.05);
+  background: #dfe5ec;
+  box-shadow: 0 0 0 1px rgba(11, 27, 51, 0.1), 0 34px 60px -34px rgba(11, 27, 51, 0.6);
+  cursor: grab;
+  touch-action: none;
+}
+.drift__card img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.drift[data-held="true"] .drift__card button { cursor: grabbing; }
+.drift__card button:focus-visible { outline: 4px solid var(--blue); outline-offset: 4px; }
+
+.drift__note { position: absolute; z-index: 5; left: 0; top: 0; width: 272px; pointer-events: none; }
+.drift__note > div {
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--night);
+  box-shadow: 0 0 0 1px rgba(11, 27, 51, 0.08), 0 30px 60px -24px rgba(11, 27, 51, 0.5);
+  animation: drift-note 0.45s var(--ease-out-expo);
+}
+@keyframes drift-note { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+.reduced .drift__note > div { animation: none; }

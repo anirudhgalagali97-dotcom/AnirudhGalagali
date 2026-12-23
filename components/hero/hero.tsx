@@ -6,21 +6,16 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SiteShell } from "@/components/site-layout";
 import { About } from "@/components/home/about";
-import { useExperience, whenIntroDone } from "@/components/experience/experience";
-import BusinessCard, { SHARDS_IMG, SKY_IMG } from "@/components/ui/holographic-business-card";
-import { drawBack, drawFront, loadImage, type HitRect } from "./card-textures";
-import type { CardStage } from "./card-stage";
+import { markCardReady, whenHeroReady } from "@/components/experience/lifecycle";
+import { drawBack, drawFront, PORTRAIT } from "./card-faces";
+import { CARD_COPY, loadImage, type HitRect } from "./card-textures";
+import type { CardStage, Side } from "./card-stage";
+import { bringToLife, HeadlineBottom, HeadlineTop } from "./headline";
+import { ScrollCue } from "./scroll-cue";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
 
 type Mode = "pending" | "webgl" | "fallback";
-
-const words = (text: string, blueFrom = Infinity) =>
-  text.split(" ").map((w, i) => (
-    <span key={i} className="mask-line mr-[0.22em] last:mr-0">
-      <span className={i >= blueFrom ? "text-[#086bd9]" : undefined}>{w}</span>
-    </span>
-  ));
 
 const rectStyle = (r: HitRect, pad = 0.015): CSSProperties => ({
   left: `${(r.x - pad) * 100}%`,
@@ -34,21 +29,10 @@ export default function Hero() {
   const slotRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<CardStage | null>(null);
-  const { lenis } = useExperience();
-  const lenisRef = useRef(lenis);
 
-  const [mode, setModeState] = useState<Mode>("pending");
-  const modeRef = useRef<Mode>("pending");
-  const setMode = (m: Mode) => {
-    modeRef.current = m;
-    setModeState(m);
-  };
+  const [mode, setMode] = useState<Mode>("pending");
   const [flipped, setFlipped] = useState(false);
   const [links, setLinks] = useState<{ front: HitRect; back: HitRect } | null>(null);
-
-  useEffect(() => {
-    lenisRef.current = lenis;
-  }, [lenis]);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -58,32 +42,46 @@ export default function Hero() {
 
     const html = document.documentElement;
     const reduced = html.classList.contains("reduced");
-    window.scrollTo(0, 0);
+    // the intro always opens on the top of the page; otherwise keep the restored scroll position
+    if (!html.classList.contains("intro-done")) window.scrollTo(0, 0);
 
     let disposed = false;
     let stage: CardStage | null = null;
     let ro: ResizeObserver | null = null;
     let io: IntersectionObserver | null = null;
-    let stopIntroWait: (() => void) | null = null;
+    let stopWait: (() => void) | null = null;
+    let revealed = false;
+    let onScreen = true;
     const ctx = gsap.context(() => {}, hero);
     const cleanups: (() => void)[] = [];
 
     // ------------------------------------------------------------ hero copy
-    const textIn = () =>
-      gsap
-        .timeline()
-        .fromTo(
-          ".hero-line .mask-line > span",
-          { y: 0, yPercent: 112, rotate: 2.6 },
-          { yPercent: 0, rotate: 0, duration: 1.25, ease: "expo.out", stagger: 0.048 },
-          0,
-        )
-        .fromTo(
-          ".hero-fade",
-          { opacity: 0, y: 16 },
-          { opacity: 1, y: 0, duration: 1.05, ease: "expo.out", stagger: 0.065 },
-          0.26,
-        );
+    /** The landing throws the headline out from behind the card, centre words first. */
+    const textIn = () => {
+      const tl = gsap.timeline();
+      const c = slot.getBoundingClientRect();
+      const cx = c.left + c.width / 2;
+      const cy = c.top + c.height / 2;
+      gsap.utils.toArray<HTMLElement>(".hero-word", hero).forEach((w) => {
+        const b = w.getBoundingClientRect();
+        const dx = cx - (b.left + b.width / 2);
+        const dy = cy - (b.top + b.height / 2);
+        const far = Math.abs(dx) / innerWidth;
+        tl.fromTo(
+          w,
+          { x: dx * 0.62, y: dy * 0.86, scale: 0.7, rotate: dx * 0.012, opacity: 0 },
+          { x: 0, y: 0, scale: 1, rotate: 0, duration: 1.25, ease: "expo.out" },
+          far * 0.16,
+        ).to(w, { opacity: 1, duration: 0.28, ease: "sine.out" }, far * 0.16);
+      });
+      tl.fromTo(
+        ".hero-fade",
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 1.1, ease: "expo.out", stagger: 0.07 },
+        0.42,
+      );
+      return tl.add(bringToLife(hero, ctx), 0);
+    };
 
     const scrollFx = () => {
       const st = { trigger: hero, start: "top top", end: "bottom top", scrub: 0.5 };
@@ -93,88 +91,79 @@ export default function Hero() {
           if (stage) stage.s.scroll = self.progress;
         },
       });
-      gsap.to(".hero-a", { xPercent: -14, autoAlpha: 0, ease: "none", scrollTrigger: { ...st, end: "55% top" } });
-      gsap.to(".hero-b", { xPercent: 14, autoAlpha: 0, ease: "none", scrollTrigger: { ...st, end: "55% top" } });
+      gsap.to(".hero-a", { yPercent: -46, scale: 1.08, autoAlpha: 0, ease: "none", scrollTrigger: { ...st, end: "55% top" } });
+      gsap.to(".hero-b", { yPercent: 40, scale: 0.94, autoAlpha: 0, ease: "none", scrollTrigger: { ...st, end: "55% top" } });
       gsap.to(".hero-chrome", { autoAlpha: 0, ease: "none", scrollTrigger: { ...st, end: "20% top" } });
-      if (modeRef.current === "fallback") {
-        gsap.to(".hero-slot", { y: 80, rotateX: 20, scale: 0.9, opacity: 0.5, ease: "none", scrollTrigger: st });
+    };
+
+    /**
+     * The reveal, in one take:
+     *   0.0  far off over the drawing, backlit and tumbling
+     *   1.1  close to the lens, time slows, the sun catches its edge
+     *   1.45 it drops back toward its place
+     *   IMPACT it lands: a ripple runs out, the drawing behind turns solid (landscape.tsx), the shadow sets, the headline bursts from behind it
+     */
+    const FALL = 1.42;
+    const IMPACT = 1.98;
+    const cardIn = () => {
+      const tl = gsap.timeline();
+      if (!stage) {
+        // a picture of the card (no WebGL): same move, in 2D
+        const st = { trigger: hero, start: "top top", end: "bottom top", scrub: 0.5 };
+        const sink = () =>
+          gsap.fromTo(
+            slot,
+            { y: 0, rotateX: 0, scale: 1, opacity: 1 },
+            { y: 80, rotateX: 20, scale: 0.9, opacity: 0.5, ease: "none", scrollTrigger: st },
+          );
+        if (reduced) return tl.set(slot, { opacity: 1 });
+        return tl
+          .fromTo(slot, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "sine.out" }, 0)
+          .fromTo(slot, { y: 60, scale: 0.3, rotate: 18 }, { y: -10, scale: 1.3, rotate: -7, duration: 1.3, ease: "power3.out" }, 0)
+          .to(slot, { y: 0, scale: 1, rotate: 0, duration: 0.8, ease: "power3.inOut" }, FALL)
+          .add(() => void ctx.add(sink));
       }
+      if (onScreen) stage.start();
+      if (reduced) return tl.set(canvas, { opacity: 1 });
+      const s = stage.s;
+      const wide = innerWidth >= 1024;
+      const near = stage.depthFor(stage.zoomLimit(1.95, wide ? 0.82 : 1.06));
+      const mid = stage.centreOffset();
+      const TURN = Math.PI * 2;
+      return tl
+        .to(canvas, { opacity: 1, duration: 0.3, ease: "sine.out" }, 0)
+        .fromTo(s, { fly: 0 }, { fly: 1, duration: 1.75, ease: "power2.out" }, 0)
+
+        // out of the distance, tumbling, to the lens
+        .fromTo(
+          s,
+          { cardZ: -46, cardX: wide ? 9 : 4, cardRelY: 5.5, spin: -TURN * 1.5, rotX: 0.9, rotY: -0.5, rotZ: 0.9, light: 0.42, holo: 0.9, shadow: 0 },
+          { cardZ: near, cardX: mid.x, cardRelY: mid.y + 0.05, spin: -0.32, rotX: -0.24, rotY: -0.16, rotZ: -0.17, light: 0.86, holo: 0.55, duration: 1.42, ease: "power3.out" },
+          0,
+        )
+        // slow motion: it keeps turning a touch while the sun runs along its edge
+        .fromTo(s, { flare: 0 }, { flare: 0.8, duration: 0.42, ease: "sine.in" }, 0.78)
+        .to(s, { flare: 0, duration: 0.7, ease: "sine.out" }, 1.2)
+        .to(s, { light: 1, duration: 0.6, ease: "sine.inOut" }, 1.1)
+        .add(() => stage?.shine(0.55), 1.05)
+
+        // the drop
+        .to(s, { cardZ: 0, cardX: 0, cardRelY: 0, rotX: 0, rotY: 0, rotZ: 0, spin: 0, holo: 0.08, duration: 0.86, ease: "power3.inOut" }, FALL)
+        .to(s, { shadow: 1, duration: 0.55, ease: "power2.out" }, FALL + 0.4)
+        .fromTo(s, { ring: 0.001 }, { ring: 1, duration: 1.15, ease: "power2.out", immediateRender: false }, IMPACT)
+        // it presses into the air and floats back up
+        .to(s, { cardZ: -0.55, rotX: 0.05, duration: 0.22, ease: "sine.out" }, FALL + 0.86)
+        .to(s, { cardZ: 0, rotX: 0, duration: 0.9, ease: "sine.inOut" }, FALL + 1.08);
     };
 
-    // Start directly in the bright daylight sky so the hero opens seamlessly as the Frosted Veil lifts
-    const daylightOpening = (s: CardStage["s"]) =>
-      Object.assign(s, {
-        camY: 0,
-        lookY: 0,
-        day: 1,
-        bg: 0,
-        clouds: 0,
-        particles: 1,
-        halo: 1,
-        toSlot: 1,
-        cardRelY: -2.2,
-        cardZ: -5.5,
-        rotX: 0.38,
-        rotY: -0.24,
-        rotZ: 0.06,
-        flare: 0,
-        holo: 0.16,
-        ring: 0,
-        puff: 0,
-        shake: 0,
-        fovKick: 0,
-        roll: 0,
-        speed: 0,
-      });
-
-    const playEntrance = () => {
-      ctx.add(() => {
-        const tl = gsap.timeline({
-          onComplete: () => {
-            lenisRef.current?.start();
-            ctx.add(scrollFx);
-          },
-        });
-        const s = stage?.s;
-        if (s) {
-          tl.to(
-            s,
-            {
-              toSlot: 1,
-              cardRelY: 0,
-              cardZ: 0,
-              rotX: 0,
-              rotY: 0,
-              rotZ: 0,
-              holo: 0.08,
-              duration: 1.45,
-              ease: "expo.out",
-            },
-            0,
-          );
-        } else {
-          tl.fromTo(
-            ".hero-slot",
-            { opacity: 0, y: 64, scale: 0.92, rotateX: 20 },
-            { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.35, ease: "expo.out" },
-            0,
-          );
-        }
-        tl.add(textIn(), 0.04);
-      });
+    const copyIn = () => {
+      scrollFx();
+      if (!reduced) return textIn();
+      gsap.set(".hero-word, .hero-fade", { opacity: 1 });
+      return gsap.timeline();
     };
 
-    const playStill = () => {
-      ctx.add(() => {
-        gsap.set(".hero-line .mask-line > span, .hero-fade", { yPercent: 0, y: 0, opacity: 1 });
-        if (stage) {
-          Object.assign(stage.s, { toSlot: 1, cardRelY: 0, cardZ: 0, rotX: 0, rotY: 0, rotZ: 0, day: 1, bg: 0, clouds: 0 });
-        }
-        scrollFx();
-      });
-    };
-
-    // ------------------------------------------------------------ build the 3D card stage behind the Frosted Veil
+    // ------------------------------------------------------------ build the 3D card stage behind the frosted veil
     const sync = () => {
       if (!stage) return;
       const hr = hero.getBoundingClientRect();
@@ -183,55 +172,84 @@ export default function Hero() {
       stage.setSlot(sr.left - hr.left + sr.width / 2, sr.top - hr.top + sr.height / 2, sr.width);
     };
 
-    const introPromise = new Promise<void>((resolve) => {
-      stopIntroWait = whenIntroDone(() => resolve());
+    // Card and copy enter on one clock. If the card is still loading after a moment (slow
+    // connection), the copy goes first and the card follows when it can.
+    let built = false;
+    let copyShown = false;
+    let cardShown = false;
+    let patience: ReturnType<typeof setTimeout> | undefined;
+    const enter = () => {
+      clearTimeout(patience);
+      ctx.add(() => {
+        const tl = gsap.timeline();
+        const withCard = built && !cardShown;
+        if (withCard) {
+          cardShown = true;
+          tl.add(cardIn(), 0);
+        }
+        if (!copyShown) {
+          copyShown = true;
+          tl.add(copyIn(), withCard && !reduced ? IMPACT - 0.1 : 0);
+        }
+      });
+    };
+    stopWait = whenHeroReady(() => {
+      revealed = true;
+      if (built) enter();
+      else patience = setTimeout(enter, 700);
     });
+
+    // hand the main thread back between heavy steps so the intro keeps its frame rate
+    const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     (async () => {
       try {
         const body = getComputedStyle(document.body).fontFamily;
-        const [StageMod] = await Promise.all([
+        const [StageMod, portrait] = await Promise.all([
           import("./card-stage"),
-          Promise.all([document.fonts.load(`600 40px ${body}`), document.fonts.load(`700 40px ${body}`)]),
-        ]);
-        const [sky, avatar, shards] = await Promise.all([
-          loadImage(SKY_IMG),
-          loadImage("/anirudh-3d-avatar.png"),
-          loadImage(SHARDS_IMG),
+          loadImage(PORTRAIT.src),
+          document.fonts.load(`600 40px ${body}`),
+          document.fonts.load(`700 40px ${body}`),
         ]);
         if (disposed) return;
-        const f = drawFront(body, sky, avatar);
+        const f = drawFront(body);
+        await breathe();
         const b = drawBack(body);
+        setLinks({ front: f.button.rect, back: b.button.rect });
+        await breathe();
+        if (disposed) return;
         stage = new StageMod.CardStage(
           canvas,
-          { front: f.canvas, back: b.canvas, frontLink: f.frontLink, backLink: b.backLink },
-          shards,
+          { portrait: { image: portrait, box: PORTRAIT.box }, front: f.canvas, back: b.canvas, frontButton: f.button, backButton: b.button },
           { reduced },
         );
         stageRef.current = stage;
-        if (!reduced) daylightOpening(stage.s);
         sync();
-        stage.warm();
-        setLinks({ front: f.frontLink, back: b.backLink });
+        await stage.warm();
+        if (disposed) return;
         setMode("webgl");
 
         ro = new ResizeObserver(sync);
         ro.observe(hero);
         ro.observe(slot);
-        io = new IntersectionObserver(([e]) => (e.isIntersecting ? stage?.start() : stage?.stop()));
+        io = new IntersectionObserver(([e]) => {
+          onScreen = e.isIntersecting;
+          if (onScreen && revealed) stage?.start();
+          else stage?.stop();
+        });
         io.observe(hero);
-        stage.start();
       } catch (err) {
-        console.warn("[hero] WebGL card unavailable, using the DOM card", err);
+        console.warn("[hero] WebGL card unavailable, using a picture of it", err);
         if (disposed) return;
+        stage?.dispose();
+        stage = null;
+        stageRef.current = null;
+        ctx.add(() => void gsap.set(slot, { opacity: 0 })); // hidden until cardIn, like the canvas
         setMode("fallback");
       }
-
-      // Wait for our Frosted Atmospheric Veil intro morph (`anirudh.` -> navbar) before entering
-      await introPromise;
-      if (disposed) return;
-      if (reduced) playStill();
-      else playEntrance();
+      built = true;
+      markCardReady();
+      if (revealed) enter();
     })();
 
     // ------------------------------------------------------------ pointer: gaze everywhere, tilt on the card
@@ -243,7 +261,8 @@ export default function Hero() {
 
     return () => {
       disposed = true;
-      stopIntroWait?.();
+      stopWait?.();
+      clearTimeout(patience);
       cleanups.forEach((c) => c());
       ro?.disconnect();
       io?.disconnect();
@@ -266,52 +285,56 @@ export default function Hero() {
     stageRef.current?.setHover(uvOf(e));
   };
   const onSlotLeave = () => stageRef.current?.setHover(null);
+  /** Handlers that let a real link drive the button drawn on the card. */
+  const drives = (side: Side) => {
+    const at = (e: React.PointerEvent) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    };
+    const set = (state: Parameters<CardStage["setButton"]>[1]) => stageRef.current?.setButton(side, state);
+    return {
+      onPointerEnter: (e: React.PointerEvent) => set({ on: true, at: at(e) }),
+      onPointerMove: (e: React.PointerEvent) => set({ on: true, at: at(e) }),
+      onPointerLeave: (e: React.PointerEvent) => set({ on: false, down: false, at: at(e) }),
+      onPointerDown: () => set({ down: true }),
+      onPointerUp: () => set({ down: false }),
+      onFocus: () => set({ on: true }),
+      onBlur: () => set({ on: false }),
+    };
+  };
   const onFlip = () => {
     const back = stageRef.current?.toggleFlip();
-    if (back !== undefined) setFlipped(back);
+    setFlipped(back ?? ((side) => !side)); // without WebGL there is no stage to ask
   };
 
   return (
-    <SiteShell tone="sky">
+    <SiteShell tone="landscape">
       <section
         ref={heroRef}
         id="home"
-        className="relative isolate z-[1] h-[100svh] min-h-[640px] overflow-hidden text-[#0e2a4f]"
+        className="relative isolate z-[1] h-[100svh] min-h-[640px] overflow-hidden text-white"
       >
-        <h1 className="sr-only">You bring the idea. I&apos;ll help bring it to life.</h1>
+        <h1 className="sr-only">You bring the idea. I’ll help bring it to life.</h1>
 
-        <div className="absolute inset-0 mx-auto flex max-w-[1440px] flex-col px-5 pb-5 pt-[5.6rem] sm:px-10 sm:pb-7 sm:pt-28">
-          <div className="hero-chrome relative z-[2] flex items-center justify-between gap-4">
-            <p className="hero-fade label text-[#24527b]" data-reveal>
-              Full-Stack · AI &amp; Automation Engineer
-            </p>
-            <p className="hero-fade label hidden text-[#24527b] sm:block" data-reveal>
-              Bengaluru, IN — 12.97° N, 77.59° E
-            </p>
-          </div>
+        <div className="hero-frame absolute inset-0 mx-auto flex max-w-[1560px] flex-col px-5 pb-5 pt-[5.4rem] sm:px-10 sm:pb-7 sm:pt-[6.4rem]">
+          <div className="flex min-h-0 flex-1 flex-col justify-center">
+            <HeadlineTop />
 
-          <div className="grid flex-1 content-center gap-y-6 lg:grid-cols-[1fr_auto_1fr] lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-0">
-            <p
-              aria-hidden="true"
-              className="hero-a hero-line relative z-[2] order-1 text-[clamp(2.3rem,10vw,3.8rem)] font-semibold leading-[0.98] tracking-[-0.05em] lg:order-none lg:col-start-1 lg:row-start-1 lg:self-start lg:text-[clamp(3rem,4.6vw,5.6rem)]"
-            >
-              <span className="lg:block">{words("You bring")} </span>
-              <span className="lg:block">{words("the idea.")}</span>
-            </p>
-
-            <div
-              ref={slotRef}
-              onPointerMove={onSlotMove}
+            <div className="hero-stand relative z-[5]">
+              <div
+                ref={slotRef}
+                onPointerMove={onSlotMove}
               onPointerDown={onSlotMove}
               onPointerUp={(e) => e.pointerType === "touch" && onSlotLeave()}
               onPointerLeave={onSlotLeave}
               onPointerCancel={onSlotLeave}
-              className="hero-slot relative z-[5] order-3 mx-auto aspect-[91/55] w-full max-w-[520px] touch-pan-y lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:w-[min(580px,38vw)] lg:max-w-none lg:self-center"
+              className="hero-slot relative mx-auto aspect-[91/55] w-[var(--card-w)] touch-pan-y"
             >
-              {mode === "fallback" ? (
-                <BusinessCard effect="shards" intensity={0.25} className="!w-full" />
-              ) : (
-                <>
+                <div className="absolute inset-0 -rotate-3">
+                  {mode === "fallback" && (
+                    // eslint-disable-next-line @next/next/no-img-element -- one small picture, only without WebGL
+                    <img src={flipped ? "/card/back.webp" : "/card/front.webp"} alt="" width={1400} height={846} className="absolute inset-0 h-full w-full drop-shadow-2xl" />
+                  )}
                   <button
                     type="button"
                     onClick={onFlip}
@@ -323,7 +346,8 @@ export default function Hero() {
                     <Link
                       href="/work"
                       aria-label="Explore my work"
-                      data-cursor-label="Work ↗"
+                      data-cursor="quiet"
+                      {...drives("front")}
                       className="absolute z-10 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#086bd9]"
                       style={rectStyle(links.front)}
                     />
@@ -331,59 +355,40 @@ export default function Hero() {
                   {links && flipped && (
                     <Link
                       href="/contact"
-                      aria-label="Let's connect"
-                      data-cursor-label="Connect ↗"
+                      aria-label="Let’s connect"
+                      data-cursor="quiet"
+                      {...drives("back")}
                       className="absolute z-10 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#086bd9]"
                       style={rectStyle(links.back)}
                     />
                   )}
                   <div className="sr-only" aria-live="polite">
                     {flipped
-                      ? "Back of the card: Anirudh Galagali, independent tech builder for AI and digital products. Have an idea for an app, a website, an AI-powered workflow or a custom tool? I help shape it, build it and make it work beautifully. AI Systems, Modern Web, Automation, Software QA."
-                      : "Front of the card: Hey, I'm Anirudh Galagali. Ideas to reality. AI, Apps, Digital Products. Bengaluru, Karnataka."}
+                      ? `Back of the card: ${CARD_COPY.name}. ${CARD_COPY.tag}. ${CARD_COPY.line.join(" ")} ${CARD_COPY.support} ${CARD_COPY.skills.join(", ")}.`
+                      : `Front of the card: ${CARD_COPY.hello.join(" ")}. ${CARD_COPY.intro.replaceAll("**", "")} Bengaluru, Karnataka.`}
                   </div>
-                </>
-              )}
+                </div>
+              {/* hangs off the card's lower edge, at the card's own tilt */}
+              <div className="hero-chrome pointer-events-none absolute inset-0 -rotate-3">
+                <p className="hero-hint hero-fade label hero-ink" data-reveal>
+                  <span className="hidden sm:inline">Move to tilt · </span>Tap the card to flip
+                </p>
+              </div>
+            </div>
             </div>
 
-            <div className="hero-b relative z-[2] order-2 lg:order-none lg:col-start-3 lg:row-start-2 lg:self-end lg:text-right">
-              <p
-                aria-hidden="true"
-                className="hero-line text-[clamp(2.3rem,10vw,3.8rem)] font-semibold leading-[0.98] tracking-[-0.05em] lg:text-[clamp(3rem,4.6vw,5.6rem)]"
-              >
-                <span className="lg:block">{words("I'll help")} </span>
-                <span className="lg:block">{words("bring it", 0)} </span>
-                <span className="lg:block">{words("to life.", 0)}</span>
-              </p>
-              <p className="hero-fade mt-6 hidden max-w-[24em] text-[15px] leading-[1.6] text-[#2f537a] lg:ml-auto lg:block" data-reveal>
-                I help startups, entrepreneurs and businesses turn ideas into practical websites, custom applications and
-                intelligent automation systems.
-              </p>
-            </div>
-
-            <p className="hero-fade relative z-[2] order-4 max-w-[30em] text-[15px] leading-[1.6] text-[#2f537a] lg:hidden" data-reveal>
-              I help startups, entrepreneurs and businesses turn ideas into practical websites, custom applications and
-              intelligent automation systems.
-            </p>
+            <HeadlineBottom />
           </div>
 
-          <div className="hero-chrome relative z-[2] grid grid-cols-2 items-end gap-4 sm:grid-cols-3">
-            <p className="hero-fade label text-[#3b6189]" data-reveal>
-              <span className="hidden sm:inline">Move to tilt · </span>Tap the card to flip
-            </p>
-            <a href="#about" className="hero-fade label group hidden items-center justify-center gap-3 text-[#24527b] sm:flex" data-reveal>
-              <span className="relative block h-9 w-px overflow-hidden bg-[#24527b]/25">
-                <span className="scroll-cue-line absolute inset-x-0 top-0 h-1/2 bg-[#086bd9]" />
-              </span>
-              Scroll
-            </a>
-            <p className="hero-fade label flex items-center justify-end gap-2 text-[#24527b]" data-reveal>
-              <span className="live-dot" aria-hidden="true" /> Open to projects
-            </p>
+        </div>
+
+        <div className="hero-chrome absolute bottom-4 right-3 z-[4] sm:bottom-6 sm:right-7">
+          <div className="hero-fade" data-reveal>
+            <ScrollCue />
           </div>
         </div>
 
-        <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-[3] h-full w-full" aria-hidden="true" />
+        <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-[3] h-full w-full opacity-0" aria-hidden="true" />
       </section>
 
       <About />

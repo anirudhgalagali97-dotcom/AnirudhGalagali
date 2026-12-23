@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ArrowUpRight } from "lucide-react";
-import { PROJECTS } from "@/lib/projects";
+import { DISCIPLINES, stackLine } from "@/lib/projects";
 import { SectionLabel, SiteShell } from "@/components/site-layout";
 import { useReveals } from "@/components/motion/use-reveals";
+import { ScrollText } from "@/components/ui/text-scroll-animation";
 import { ProjectVisual } from "@/components/project-visual";
+import { setAirTint } from "@/components/motion/atmosphere";
 
 export default function WorkIndex() {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,26 +25,53 @@ export default function WorkIndex() {
     gsap.set(trail, { xPercent: -50, yPercent: -50, autoAlpha: 0, scale: 0.6 });
     const xTo = gsap.quickTo(trail, "x", { duration: reduced ? 0 : 0.7, ease: "power3.out" });
     const yTo = gsap.quickTo(trail, "y", { duration: reduced ? 0 : 0.7, ease: "power3.out" });
-    const rTo = gsap.quickTo(trail, "rotate", { duration: 0.9, ease: "power3.out" });
+    const rTo = gsap.quickTo(trail, "rotate", { duration: 0.6, ease: "power3.out" });
+    let seen = false;
+    let settle: ReturnType<typeof setTimeout> | undefined;
     let lastX = 0;
     const move = (e: PointerEvent) => {
+      if (!seen) {
+        // first move: appear at the cursor instead of flying in from the corner
+        seen = true;
+        trail.dataset.seen = "true";
+        lastX = e.clientX;
+        xTo(e.clientX, e.clientX);
+        yTo(e.clientY, e.clientY);
+        return;
+      }
       xTo(e.clientX);
       yTo(e.clientY);
-      if (!reduced) rTo(Math.max(-14, Math.min(14, (e.clientX - lastX) * 0.6)));
+      if (!reduced) {
+        rTo(Math.max(-14, Math.min(14, (e.clientX - lastX) * 0.6)));
+        clearTimeout(settle);
+        settle = setTimeout(() => rTo(0), 80); // straighten up when the cursor rests
+      }
       lastX = e.clientX;
     };
     addEventListener("pointermove", move, { passive: true });
-    return () => removeEventListener("pointermove", move);
+    return () => {
+      clearTimeout(settle);
+      removeEventListener("pointermove", move);
+      gsap.killTweensOf(trail);
+    };
   }, []);
+
+  // the page's light takes on the colour of the project under the cursor
+  useEffect(() => {
+    setAirTint(active === null ? null : DISCIPLINES[active].projects[0].accent);
+    return () => setAirTint(null);
+  }, [active]);
 
   useEffect(() => {
     const trail = trailRef.current;
     if (!trail) return;
+    const show = active !== null && trail.dataset.seen === "true";
     gsap.to(trail, {
-      autoAlpha: active === null ? 0 : 1,
-      scale: active === null ? 0.6 : 1,
-      duration: 0.6,
-      ease: "expo.out",
+      autoAlpha: show ? 1 : 0,
+      scale: show ? 1 : 0.6,
+      duration: show ? 0.6 : 0.4,
+      ease: show ? "expo.out" : "power2.out",
+      overwrite: "auto",
     });
   }, [active]);
 
@@ -52,8 +81,14 @@ export default function WorkIndex() {
         <SectionLabel n="02">Work</SectionLabel>
 
         <div className="mt-8 grid items-end gap-8 lg:grid-cols-12">
-          <h1 className="display text-[clamp(3.4rem,12vw,11.5rem)] lg:col-span-8" data-split>
-            Selected work<sup className="ml-2 align-super text-[0.22em] font-medium tracking-[-0.02em] text-[var(--blue)]">({String(PROJECTS.length).padStart(2, "0")})</sup>
+          <h1 className="display text-[clamp(3.4rem,12vw,11.5rem)] lg:col-span-8">
+            <ScrollText
+              text="Selected work"
+              onLoad
+              tail={
+                <sup className="ml-2 align-super text-[0.22em] font-medium tracking-[-0.02em] text-[var(--blue)]">({String(DISCIPLINES.length).padStart(2, "0")})</sup>
+              }
+            />
           </h1>
           <p className="max-w-[30em] text-[17px] leading-[1.65] text-[var(--muted)] lg:col-span-4 lg:pb-4" data-fade="0.2">
             Real projects across mobile apps, WhatsApp &amp; CRM automation, lab testing software, modern 3D web engineering
@@ -62,34 +97,33 @@ export default function WorkIndex() {
         </div>
 
         <div className="mt-16 flex items-center justify-between sm:mt-24">
-          <span className="label text-[var(--muted)]">Project</span>
-          <span className="label hidden text-[var(--muted)] md:block">Discipline · Status</span>
+          <span className="label text-[var(--muted)]">Discipline</span>
+          <span className="label hidden text-[var(--muted)] md:block">Tech stack</span>
         </div>
         <div className="hairline mt-4 !bg-[var(--night)]" data-rule />
 
-        <ul className="work-list" onPointerLeave={() => setActive(null)} data-stagger>
-          {PROJECTS.map((p, i) => (
-            <li key={p.id} className="work-row border-b border-[var(--line)]">
+        <ul className="work-list" data-air="wind" onPointerLeave={() => setActive(null)} data-stagger>
+          {DISCIPLINES.map((d, i) => (
+            <li key={d.id} className="work-row border-b border-[var(--line)]">
               <Link
-                href={`/work/${p.id}`}
+                href={`/work/${d.id}`}
                 data-cursor-label="Open"
                 onPointerEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
                 className="group grid grid-cols-12 items-center gap-4 py-7 outline-none focus-visible:bg-white/60 sm:py-10"
               >
-                <span className="label col-span-12 text-[var(--muted)] md:col-span-1">{p.number}</span>
+                <span className="label col-span-12 text-[var(--muted)] md:col-span-1">0{i + 1}</span>
 
                 <div className="col-span-12 aspect-[16/10] overflow-hidden rounded-[20px] md:hidden">
-                  <ProjectVisual id={p.id} compact />
+                  <ProjectVisual id={d.projects[0].id} compact />
                 </div>
 
-                <span className="work-title col-span-12 text-[clamp(2.3rem,6.2vw,6rem)] font-semibold leading-[0.95] tracking-[-0.05em] md:col-span-7">
-                  {p.title}
+                <span className="work-title col-span-12 text-[clamp(2.1rem,5.2vw,4.9rem)] font-semibold leading-[0.95] tracking-[-0.05em] md:col-span-7">
+                  {d.title}
                 </span>
-                <span className="col-span-10 text-[15px] leading-snug text-[var(--muted)] md:col-span-3">
-                  {p.category}
-                  <span className="mt-1 block text-[13px] text-[var(--night)]">{p.status}</span>
+                <span className="col-span-10 text-[15px] leading-[1.5] text-[var(--muted)] md:col-span-3">
+                  {stackLine(d)}
                 </span>
                 <span className="col-span-2 flex justify-end md:col-span-1">
                   <span className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[var(--line)] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:rotate-45 group-hover:border-[var(--night)] group-hover:bg-[var(--night)] group-hover:text-[var(--paper)]">
@@ -100,26 +134,17 @@ export default function WorkIndex() {
             </li>
           ))}
         </ul>
-
-        <div className="mt-20 flex flex-col items-start justify-between gap-6 sm:mt-28 sm:flex-row sm:items-center" data-fade>
-          <p className="max-w-[24em] text-[clamp(1.4rem,2.4vw,2rem)] font-medium leading-[1.25] tracking-[-0.03em]">
-            Have something like this in mind? I&apos;d love to hear about it.
-          </p>
-          <Link href="/contact" className="btn-night" data-cursor-label="Let's talk">
-            Start a project <ArrowUpRight size={17} />
-          </Link>
-        </div>
       </div>
 
       {/* cursor-trailing preview (desktop) */}
       <div ref={trailRef} className="trail hidden md:block" aria-hidden="true" style={{ visibility: "hidden" }}>
-        {PROJECTS.map((p, i) => (
+        {DISCIPLINES.map((d, i) => (
           <div
-            key={p.id}
+            key={d.id}
             className="trail-item"
-            style={{ opacity: active === i ? 1 : 0, transform: active === i ? "scale(1)" : "scale(1.08)" }}
+            data-active={active === i}
           >
-            <ProjectVisual id={p.id} compact />
+            <ProjectVisual id={d.projects[0].id} compact />
           </div>
         ))}
       </div>

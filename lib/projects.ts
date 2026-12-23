@@ -1,10 +1,8 @@
-/** Portfolio case studies shown on /work and /work/[id]. */
+/** One project: a row on its discipline’s page, which opens to the full story. */
 export interface ProjectData {
   id: string;
-  number: string;
   title: string;
   tagline: string;
-  category: string;
   role: string;
   status: string;
   contribution: string;
@@ -20,207 +18,326 @@ export interface ProjectData {
   highlights: string[];
   tech: string[];
   architecture: string[];
+  /** Live address, shown as a button on the case study. */
+  link?: { href: string; label: string };
+  /** Real captures of the work, grouped into the "Real screens" section. */
+  gallery?: ShotGroup[];
 }
 
-export const PROJECTS: ProjectData[] = [
+export interface Shot {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  caption: string;
+}
+
+export interface ShotGroup {
+  title: string;
+  note: string;
+  kind: "phone" | "screen";
+  shots: Shot[];
+}
+
+const phone = (src: string, alt: string, caption: string): Shot => ({
+  src: `/work/${src}.webp`,
+  width: 720,
+  height: 1538,
+  alt,
+  caption,
+});
+const site = (src: string, alt: string, caption: string): Shot => ({
+  src: `/work/${src}.webp`,
+  width: 1800,
+  height: 1125,
+  alt,
+  caption,
+});
+const desktop = (src: string, alt: string, caption: string): Shot => ({
+  src: `/work/${src}.webp`,
+  width: 1900,
+  height: 1008,
+  alt,
+  caption,
+});
+
+const PROJECTS: ProjectData[] = [
   {
     id: "fridzo",
-    number: "01",
     title: "Fridzo",
-    tagline: "Meal planning mobile app designed to reduce household food wastage",
-    category: "App Development",
+    tagline: "A kitchen app that tells your household what to use before it spoils",
     role: "Product Design, UI/UX & Full-Stack",
-    status: "Mobile App",
+    status: "Android App · v1.0.0",
     contribution:
-      "End-to-end product design, UI/UX flows, mobile frontend implementation and backend API integration.",
-    image: "/projects/friendly-reminders.svg",
-    accent: "#16a34a",
-    accentBg: "rgba(22, 163, 74, 0.08)",
-    accentBorder: "rgba(22, 163, 74, 0.25)",
-    glow: "rgba(22, 163, 74, 0.35)",
+      "The whole product: idea, UI/UX, the React Native app, the Supabase backend, the food and recipe content, testing on a real phone, and the launch website.",
+    image: "/work/fridzo-home.webp",
+    accent: "#c8321f",
+    accentBg: "rgba(200, 50, 31, 0.08)",
+    accentBorder: "rgba(200, 50, 31, 0.25)",
+    glow: "rgba(200, 50, 31, 0.35)",
     summary:
-      "A practical mobile application that helps households track what is already in the fridge, plan meals around expiring ingredients, and cut down everyday food waste.",
+      "Fridzo is an India-first kitchen app for Android. Add what you buy, and it estimates how long each item lasts, then nudges you at the right moment to use it, cook it, freeze it or buy it again.",
     challenge:
-      "Households routinely forget what ingredients they already own, buy duplicates, and throw away perishable food simply because meal planning feels disconnected from actual kitchen inventory.",
+      "Homes throw away coriander, curd, bread and paneer mostly because people forget what is at the back of the fridge. Two people buy the same thing, plans change, and nobody reads the date on the packet.",
     solution:
-      "Designed and built a clean, approachable mobile experience connecting pantry/fridge tracking with smart meal planning and expiry reminders — backed by structured data sync and simple daily workflows.",
+      "An app that sorts the kitchen by what has to go first: past date, use today, this week and fresh. It suggests dishes from what is already at home, fills the shopping list as food runs out, and keeps reminders few and useful.",
     metrics: [
-      { value: "App", label: "Platform Focus", hint: "Designed for quick daily kitchen use" },
-      { value: "UI/UX", label: "Product Craft", hint: "Low-friction inventory & meal flows" },
-      { value: "API", label: "Backend Sync", hint: "Structured storage & real-time updates" },
+      { value: "419", label: "Foods in the guide", hint: "Season, storage and ripeness for each one" },
+      { value: "78", label: "Built-in recipes", hint: "Everyday Indian dishes that use things up" },
+      { value: "Offline", label: "No account needed", hint: "Google sign-in adds backup and sync" },
     ],
     highlights: [
-      "Intuitive fridge and pantry inventory flow with clear freshness states",
-      "Meal planning built around ingredients already on hand",
-      "Timely expiry reminders before perishable items go to waste",
-      "Clean UI/UX implementation connected to a reliable backend API",
+      "Tap-to-add foods with sensible amounts, storage and shelf-life already filled in",
+      "Search that forgives spelling and understands Hindi names like bhindi and pyaz",
+      "Recipes you can cook now, or that are short by just one named ingredient",
+      "Swipe, pick several and undo, so keeping the list up to date takes seconds",
     ],
-    tech: ["Mobile App", "React Native", "TypeScript", "UI/UX Design", "Backend API", "Database"],
+    tech: ["React Native", "Expo", "TypeScript", "Supabase", "Zustand", "Reanimated"],
     architecture: [
-      "Mobile Interface: Touch-first screens for fast logging, browsing and meal selection",
-      "State & Sync Layer: Predictable data flow keeping inventory and meal lists in sync",
-      "Backend API: Structured endpoints for items, recipes, schedules and reminders",
-      "Notification Logic: Calm, expiry-aware alerts designed to prompt action without noise",
+      "Mobile app: Expo and React Native in TypeScript, with light and dark themes",
+      "Local first: The kitchen is stored on the phone, so everything works without internet",
+      "Backup and sync: Supabase with Google sign-in, hosted in Mumbai, with row-level security on every table",
+      "Reminders: Local notifications with a daily limit and quiet hours",
+    ],
+    link: { href: "https://fridzo.pages.dev", label: "Visit the Fridzo website" },
+    gallery: [
+      {
+        title: "On the phone",
+        note: "Captured from the app on Android. The kitchen shown is test data.",
+        kind: "phone",
+        shots: [
+          phone("fridzo-home", "Fridzo home screen with a kitchen summary and food to use this week", "Home, sorted by what to use first"),
+          phone("fridzo-kitchen", "Fridzo kitchen list grouped into this week and fresh", "Everything in the kitchen"),
+          { ...phone("fridzo-item", "Fridzo page for milk with dates, quantity and storage advice", "One food, with its dates"), width: 600, height: 1275 },
+          phone("fridzo-guide", "Fridzo food guide showing foods in season", "The food guide"),
+          phone("fridzo-pick-bar", "Fridzo kitchen with paneer selected and actions for used, wasted, move and remove", "Pick several, act once"),
+        ],
+      },
     ],
   },
   {
     id: "cattleco",
-    number: "02",
     title: "CattleCo",
-    tagline: "WhatsApp automation, CRM, orders and payment workflows for business",
-    category: "AI & Automation",
+    tagline: "A WhatsApp assistant that takes the order, collects payment and sends the receipt",
     role: "AI & Automation Engineer",
-    status: "Automation System",
+    status: "n8n · 4 Workflows",
     contribution:
-      "Designed and implemented WhatsApp conversational flows, CRM customer management, order routing and payment workflow automation.",
-    image: "/projects/packetexpert.svg",
+      "Designed and built all four n8n workflows: the AI assistant, the order rules, the Razorpay payment link and confirmation, and the Google Sheets database behind them.",
+    image: "",
     accent: "#086bd9",
     accentBg: "rgba(8, 107, 217, 0.08)",
     accentBorder: "rgba(8, 107, 217, 0.25)",
     glow: "rgba(8, 107, 217, 0.35)",
     summary:
-      "An end-to-end business automation system that handles customer inquiries, order capture, CRM tracking and payment workflows directly over WhatsApp.",
+      "CattleCo is a dairy brand in Bengaluru that sells A2 milk, paneer and ghee. This system lets a customer order, pay and get a receipt without leaving WhatsApp, while every order is saved for the team.",
     challenge:
-      "Managing customer orders manually through scattered WhatsApp chats caused slow replies, missed order details, inconsistent follow-ups and time-consuming manual status tracking.",
+      "Orders arrived as scattered WhatsApp chats, with customer lists and deliveries tracked by hand. As orders grow, that means slow replies, missed details and no clear record of who has paid.",
     solution:
-      "Built an automated workflow connecting WhatsApp messaging directly to customer records, structured order processing, payment status tracking and automated notifications — turning chaotic chat threads into a dependable operating pipeline.",
+      "Four connected n8n workflows. AI handles the conversation only. Prices, GST, order numbers and payments follow fixed rules, so the total is always calculated the same way.",
     metrics: [
-      { value: "WhatsApp", label: "Customer Channel", hint: "Guided inquiry & order capture" },
-      { value: "CRM", label: "Customer Tracking", hint: "Centralized history & order status" },
-      { value: "Auto", label: "Order & Payments", hint: "Connected notifications & follow-ups" },
+      { value: "4", label: "Connected workflows", hint: "Chat, order, payment and receipt" },
+      { value: "23", label: "Nodes", hint: "Each one does a single clear job" },
+      { value: "Auto", label: "Payment to receipt", hint: "Order marked paid and PDF sent" },
     ],
     highlights: [
-      "Automated WhatsApp chatbot flows for inquiries, product details and ordering",
-      "Centralized CRM tracking customer profiles, past orders and follow-up status",
-      "Structured order processing eliminating manual copy-paste errors",
-      "Connected payment confirmation and automated notification workflows",
+      "Recognises returning customers by their WhatsApp number",
+      "Answers product questions and takes orders or subscription requests",
+      "Checks stock, adds GST and asks the customer to confirm before saving",
+      "Creates a Razorpay payment link, then sends a PDF receipt once it is paid",
     ],
-    tech: ["n8n", "WhatsApp API", "CRM Integration", "Webhooks", "Order Processing", "Payment Workflows"],
+    tech: ["n8n", "WhatsApp API", "OpenAI GPT-4o", "Google Sheets", "Razorpay", "Webhooks"],
     architecture: [
-      "Messaging Layer: WhatsApp Business webhook handling incoming customer messages",
-      "Automation Engine: n8n workflows routing intent, validation and state transitions",
-      "CRM & Order Store: Structured customer profiles linked cleanly to every order",
-      "Payment & Alerts: Event-driven status updates, receipts and internal notifications",
+      "Conversation: An AI agent with memory understands the message and chooses a tool",
+      "Business rules: Code and IF nodes handle stock, price, GST and order numbers",
+      "Database: Google Sheets tabs for customers, products, orders, order items and subscriptions",
+      "Payments: Razorpay links and a separate webhook workflow that confirms each payment",
     ],
   },
   {
     id: "shreyas-instrument",
-    number: "03",
-    title: "Shreyas Instrument Software",
-    tagline: "Reliable lab testing, limit validation and certificate printing software",
-    category: "Software Engineering",
+    title: "Shreyas QC Lab",
+    tagline: "Windows software that reads a testing machine live and prints the certificate",
     role: "Software Engineer",
-    status: "Lab Software",
+    status: "Windows Software · v1.0.0",
     contribution:
-      "Built reliable indicator data reading, customer/product test workflows, automatic averaging, PASS/FAIL limit validation and certificate printing with focus on zero lost tests.",
-    image: "/projects/sonet-expert.svg",
-    accent: "#0d9488",
-    accentBg: "rgba(13, 148, 136, 0.08)",
-    accentBorder: "rgba(13, 148, 136, 0.25)",
-    glow: "rgba(13, 148, 136, 0.35)",
+      "Designed and built the full desktop application: the live machine link, automatic capture, grading, database, user roles, reports, installer and user manual.",
+    image: "/work/qc-live.webp",
+    accent: "#e2701f",
+    accentBg: "rgba(226, 112, 31, 0.08)",
+    accentBorder: "rgba(226, 112, 31, 0.25)",
+    glow: "rgba(226, 112, 31, 0.35)",
     summary:
-      "Quality-control lab software for machines that break box, paper, fabric or wire samples — reading force straight from the machine's indicator, calculating averages, judging PASS or FAIL against product limits, and printing official certificates.",
+      "Quality-control software made for Shreyas Instruments testing machines. It reads the machine’s digital indicator live, records each sample, grades it PASS or FAIL against the customer’s specification, and prints a test certificate.",
     challenge:
-      "In a physical testing lab, a single misread number or lost test record invalidates an entire batch certificate. Operators need a straightforward flow where machine readings are captured accurately, saved reliably and checked consistently against each customer's product specification.",
+      "The earlier software dated from 2009. It handled bursting strength only, read the port once a second, needed an operator to press Stop, relied on SQL Server and Crystal Reports, and stored passwords as plain text.",
     solution:
-      "Engineered a dependable operator workflow: pick the customer and product, run each sample while reading force directly from the indicator, automatically compute the average, validate PASS or FAIL against stored product limits, safely persist every test record, and generate clean printable certificates.",
+      "One installer with nothing else to set up. The screen shows a continuous reading and load curve, captures the peak automatically when the sample bursts, works out the average, deviation and bursting factor, and produces an A4 report as PDF, Excel or print.",
     metrics: [
-      { value: "4", label: "Material Types", hint: "Box, paper, fabric & wire testing" },
-      { value: "Live", label: "Indicator Capture", hint: "Reads force directly from machine" },
-      { value: "PASS/FAIL", label: "Auto Validation", hint: "Checked against product limits & printed" },
+      { value: "10", label: "Test types", hint: "Bursting, crush, compression, tensile and more" },
+      { value: "3", label: "User roles", hint: "Service engineer, administrator and operator" },
+      { value: "Auto", label: "Peak capture", hint: "Records the reading when the sample bursts" },
     ],
     highlights: [
-      "Direct force reading from the testing machine's indicator hardware",
-      "Simple operator workflow: select customer, select product, run samples",
-      "Automatic average calculation and strict PASS / FAIL limit verification",
-      "Safe record persistence and clean printable test certificates to prevent lost data",
+      "Live digital readout and load curve, with each sample captured automatically",
+      "PASS or FAIL graded against the limits saved for each product",
+      "Tensile tests that read load and elongation from two indicators at once",
+      "A4 certificates, Excel export, test history, analytics and one-click backup",
     ],
-    tech: ["Python", "Hardware Indicator I/O", "Validation Logic", "Database Persistence", "Certificate Printing", "Desktop UI"],
+    tech: ["Electron", "React", "TypeScript", "SQLite", "Serial Port", "Vite"],
     architecture: [
-      "Hardware Interface: Reads live force measurements reliably from the machine indicator",
-      "Test Workflow: Operator-guided customer, product and multi-sample session state",
-      "Calculation Engine: Accurate averaging and PASS/FAIL evaluation against product limits",
-      "Persistence & Output: Durable local storage protecting every test run + printable certificate generator",
+      "Machine link: Reads the indicator over RS-232 or USB-serial, with a built-in simulator for demos and training",
+      "Test engine: Peak detection, unit conversion, averages, deviation and grading",
+      "Data: One local SQLite file on the lab computer, with hashed passwords and an audit log",
+      "Reports: Finished tests are frozen, so an old certificate always prints the same",
+    ],
+    gallery: [
+      {
+        title: "Inside the software",
+        note: "Captured from the software in simulator mode, with a demo company and customer.",
+        kind: "screen",
+        shots: [
+          desktop("qc-live", "Live bursting strength test with digital readout, load curve and a PASS result", "Live test with automatic capture and PASS or FAIL"),
+          desktop("qc-curves", "Four tensile samples, each with its own load and elongation graph", "Tensile test, one curve per sample"),
+          desktop("qc-report", "Bursting strength test report with sample readings and compliance status", "The printed test certificate"),
+          desktop("qc-analytics", "Analytics screen with pass rate, average and trend for a product", "Trends for one product"),
+          desktop("qc-setup", "New test form with instrument, customer, product and specification", "Setting up a new test"),
+        ],
+      },
     ],
   },
   {
     id: "nimmatechbro-web",
-    number: "04",
-    title: "NimmaTechBro & Portfolio",
-    tagline: "Modern web design, Three.js 3D interactions and frontend engineering",
-    category: "Website Development",
+    title: "NimmaTechBro & Fridzo",
+    tagline: "Two websites with their own character: a creator brand and an app launch",
     role: "Web Designer & Frontend Engineer",
-    status: "Live Web",
+    status: "Brand Site · App Launch Site",
     contribution:
-      "Designed and engineered the visual system, interactive 3D WebGL scenes, motion choreography, responsive layouts and full frontend build.",
-    image: "/projects/nimma-tech-bro.svg",
+      "Design, 3D, motion and the complete frontend build for both sites, plus the waitlist behind the Fridzo site.",
+    image: "/work/ntb-hero.webp",
     accent: "#2563eb",
     accentBg: "rgba(37, 99, 235, 0.08)",
     accentBorder: "rgba(37, 99, 235, 0.25)",
     glow: "rgba(37, 99, 235, 0.35)",
     summary:
-      "Modern, responsive web experiences showcasing NimmaTechBro and this personal portfolio — combining crisp typography, custom WebGL shaders, interactive 3D business card physics and smooth scroll choreography.",
+      "NimmaTechBro is the home of a Bengaluru creator who explains AI tools simply. Fridzo’s site introduces the kitchen app and collects its waitlist. Each one tells its story through scrolling.",
     challenge:
-      "Most developer and creator websites blur together into generic templates. The goal was to build fast, distinctive web experiences where visual polish, interactive 3D and motion feel intentional and support the content rather than distracting from it.",
+      "Creator pages and app landing pages tend to look the same. These two needed to feel like their subject within seconds: one a character you want to follow, the other food you can almost pick up.",
     solution:
-      "Crafted bespoke React and TypeScript interfaces powered by custom GLSL sky shaders, Three.js 3D card rendering, GSAP scroll choreography, responsive Tailwind CSS architecture and disciplined accessibility fallbacks.",
+      "For NimmaTechBro, a character who waves and puts on his headphones as you scroll, a turning ribbon of reels and a desk of free guides you can drag around. For Fridzo, floating food, a phone that walks through the app, and a tomato that ripens day by day.",
     metrics: [
-      { value: "3D", label: "WebGL & Shaders", hint: "Custom Three.js card & GLSL sky" },
-      { value: "60fps", label: "Motion Craft", hint: "GSAP ScrollTrigger & smooth Lenis" },
-      { value: "100%", label: "Responsive UI", hint: "Built for desktop & mobile screens" },
+      { value: "2", label: "Websites", hint: "Designed and built from scratch" },
+      { value: "3D", label: "Interactive scenes", hint: "Three.js, moved by scroll and cursor" },
+      { value: "Mobile", label: "Own phone layouts", hint: "Rearranged for small screens" },
     ],
     highlights: [
-      "Custom WebGL cloud shader and interactive Three.js holographic business card",
-      "Cohesive visual design system with crisp typography and glass surfaces",
-      "Smooth scroll-driven reveals, micro-interactions and reduced-motion fallbacks",
-      "Fast static-prerendered Next.js, React, TypeScript and Tailwind CSS architecture",
+      "NimmaTechBro: a scroll-controlled character intro that plays forwards and backwards",
+      "NimmaTechBro: a 3D ribbon of reels and a desk of guides you can pick up",
+      "Fridzo: a freshness clock that turns the page from green to red",
+      "Fridzo: a working waitlist with unsubscribe",
     ],
-    tech: ["React", "Next.js", "TypeScript", "Three.js", "Tailwind CSS", "GSAP"],
+    tech: ["Three.js", "GSAP", "Lenis", "TypeScript", "Vite", "Supabase"],
     architecture: [
-      "UI System: Reusable glass, typography and motion primitives in Tailwind CSS",
-      "3D & Shaders: Lightweight Three.js card stage + custom GLSL fragment backdrop",
-      "Motion Layer: GSAP timelines, ScrollTrigger reveals and Lenis smooth scrolling",
-      "App Delivery: Static-prerendered Next.js routes with self-hosted variable fonts",
+      "NimmaTechBro: TypeScript and Vite, with Three.js for the hero and GSAP for every transition",
+      "Fridzo site: Hand-written HTML, CSS and JavaScript with GSAP and Three.js, hosted on Cloudflare Pages",
+      "Waitlist: The Fridzo form saves sign-ups through a Supabase function",
+      "Motion: Lenis smooth scrolling tied to GSAP scroll timelines",
+    ],
+    link: { href: "https://fridzo.pages.dev", label: "Visit the live Fridzo site" },
+    gallery: [
+      {
+        title: "NimmaTechBro",
+        note: "Captured from the finished build.",
+        kind: "screen",
+        shots: [
+          site("ntb-hero", "NimmaTechBro home page with a waving 3D character holding a steel tumbler", "The opening, where he waves hello"),
+          site("ntb-reels", "A ribbon of reels standing in a dark room", "Most watched reels on a 3D ribbon"),
+          site("ntb-tools", "Free guides laid out on a desk under the words Free, always", "Free guides you can drag around"),
+        ],
+      },
+      {
+        title: "Fridzo",
+        note: "Captured from the live site at fridzo.pages.dev.",
+        kind: "screen",
+        shots: [
+          site("fzsite-hero", "Fridzo home page reading Eat it before it’s gone, with floating food", "The opening, with food you can move"),
+          site("fzsite-app", "Fridzo website section showing the app on a phone", "The app, explained step by step"),
+          site("fzsite-clock", "Fridzo website freshness section with ripe tomatoes on a red page", "The freshness clock"),
+        ],
+      },
+      {
+        title: "On mobile",
+        note: "The same two sites on a phone.",
+        kind: "phone",
+        shots: [
+          { ...phone("ntb-mobile", "NimmaTechBro home page on a phone", "NimmaTechBro"), height: 1558 },
+          { ...phone("fzsite-mobile", "Fridzo home page on a phone", "Fridzo"), height: 1558 },
+        ],
+      },
     ],
   },
   {
-    id: "ai-systems",
-    number: "05",
-    title: "AI Development & RAG",
-    tagline: "AI chatbots, LLM integrations, RAG pipelines and business tools",
-    category: "AI Development",
-    role: "AI & Automation Engineer",
-    status: "Vortex · Smartify AI · PakkaHisab",
+    id: "starscope",
+    title: "StarScope",
+    tagline: "Reads a software project for you and explains it, using AI that runs on your own computer",
+    role: "AI Engineer",
+    status: "Local AI Web App",
     contribution:
-      "Architected Python LLM pipelines, retrieval-augmented generation (RAG) workflows, vector indexing, LangGraph orchestration and FastAPI integrations.",
-    image: "/projects/packetexpert.svg",
-    accent: "#7c3aed",
-    accentBg: "rgba(124, 58, 237, 0.08)",
-    accentBorder: "rgba(124, 58, 237, 0.25)",
-    glow: "rgba(124, 58, 237, 0.35)",
+      "The FastAPI service, the prompt, the checks on every answer and the React dashboard. My other AI work includes chatbots, RAG assistants and API-backed tools for Vortex - Smartify AI and PakkaHisab.",
+    image: "",
+    accent: "#c9920a",
+    accentBg: "rgba(201, 146, 10, 0.08)",
+    accentBorder: "rgba(201, 146, 10, 0.25)",
+    glow: "rgba(201, 146, 10, 0.35)",
     summary:
-      "Practical AI systems built for real business workflows — including work across Vortex - Smartify AI and PakkaHisab — spanning chatbots, RAG knowledge assistants, LLM orchestration and API-backed internal tools.",
+      "StarScope goes through the projects you’ve starred on GitHub and tells you what each one is, what it solves and how hard it is to learn. The language model runs locally, so there is no AI bill and no cloud AI involved.",
     challenge:
-      "Generic off-the-shelf chat prompts hallucinate, lack access to private business documents and fail to connect reliably to operational tools. Businesses need grounded, structured AI systems that answer accurately and plug directly into real workflows.",
+      "Saving a project takes one click. Months later you have a long list of names and no memory of why. Reading every README again takes hours, and a general chatbot answers in a different shape each time.",
     solution:
-      "Built Python and FastAPI services combining LangChain/LangGraph orchestration, vector databases for semantic retrieval (RAG), and clean cloud or local LLM integrations — focused on predictable outputs and maintainable code.",
+      "One request per project. The app sends the README and project details to a local Llama model, asks for fixed fields, then checks the reply before it reaches the screen. A wrong label is replaced and a broken reply is reported instead of shown.",
     metrics: [
-      { value: "RAG", label: "Grounded Answers", hint: "Document retrieval via vector DBs" },
-      { value: "Graph", label: "AI Orchestration", hint: "Structured LangGraph agent flows" },
-      { value: "FastAPI", label: "Production APIs", hint: "Clean Python backend integration" },
+      { value: "8", label: "Fields per project", hint: "Always the same ones, so projects can be compared" },
+      { value: "8B", label: "Local model", hint: "Llama 3.1, running through Ollama" },
+      { value: "0", label: "Cloud AI calls", hint: "The model runs on the same computer" },
     ],
     highlights: [
-      "AI chatbots and intelligent assistants grounded in business knowledge",
-      "End-to-end RAG ingestion, chunking, embedding and vector retrieval pipelines",
-      "Multi-step LLM orchestration using LangChain and LangGraph",
-      "Flexible cloud and local LLM integrations exposed through FastAPI services",
+      "Lists your starred GitHub projects and analyses any of them on request",
+      "Explains each project twice: once for beginners, once for developers",
+      "Rates difficulty and type from a fixed list, never free text",
+      "Shows a clear error when GitHub, the model or its reply goes wrong",
     ],
-    tech: ["Python", "FastAPI", "LangGraph", "LangChain", "LLMs", "Vector Databases"],
+    tech: ["Python", "FastAPI", "Ollama", "Llama 3.1", "React", "TypeScript"],
     architecture: [
-      "Ingestion & Indexing: Document parsing, chunking and embedding into vector storage",
-      "Retrieval Layer: Context-grounded RAG search feeding relevant sources to the model",
-      "Orchestration: Stateful LangGraph and LangChain workflows with tool execution",
-      "Service API: FastAPI backend exposing reliable endpoints to web and chat clients",
+      "Source: GitHub’s API supplies the project details, topics and README",
+      "Model: Llama 3.1 8B through Ollama, with one strict prompt and temperature 0",
+      "Checks: Reply parsed as JSON, missing fields filled, labels limited to an allowed list",
+      "Interface: A React and TypeScript dashboard on top of a FastAPI service",
     ],
   },
 ];
+
+const pick = (...ids: string[]) => ids.map((id) => PROJECTS.find((p) => p.id === id)!);
+
+export interface Discipline {
+  /** The address: /work/<id> */
+  id: string;
+  title: string;
+  /** The usual tools for this kind of work, shown in the lists in place of project names. */
+  stack: string[];
+  /** The first one lends its picture and colour to the lists. */
+  projects: ProjectData[];
+}
+
+/** What /work and the Home cards list. To add a project: write it above, then name it here. */
+export const DISCIPLINES: Discipline[] = [
+  { id: "app-development", title: "App Development", stack: ["React Native", "Expo", "TypeScript", "Supabase"], projects: pick("fridzo") },
+  { id: "automation", title: "Automation", stack: ["n8n", "WhatsApp API", "Webhooks", "Razorpay"], projects: pick("cattleco") },
+  { id: "software-engineering", title: "Software Engineering", stack: ["Electron", "React", "TypeScript", "SQLite"], projects: pick("shreyas-instrument") },
+  { id: "website-development", title: "Website Development", stack: ["Three.js", "GSAP", "TypeScript", "Vite"], projects: pick("nimmatechbro-web") },
+  { id: "ai-development", title: "AI Development", stack: ["Python", "FastAPI", "Ollama", "Llama 3.1"], projects: pick("starscope") },
+];
+
+/** One line of tools; it only breaks after a dot, never inside a name. */
+export const stackLine = (d: Discipline) => d.stack.map((t) => t.replace(/ /g, "\u00a0")).join("\u00a0· ");
+
+/** Rows on each discipline’s page: the ones without a project yet read "Next project". Set to 0 to hide them. */
+export const PROJECT_SLOTS = 3;

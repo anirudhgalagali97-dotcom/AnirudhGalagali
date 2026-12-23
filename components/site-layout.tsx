@@ -7,10 +7,11 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 import { useExperience } from "@/components/experience/experience";
 import { Magnetic } from "@/components/experience/magnetic";
+import { ScrollText } from "@/components/ui/text-scroll-animation";
+import { Atmosphere } from "@/components/motion/atmosphere";
+import { EMAIL } from "@/lib/site";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
-
-export const EMAIL = "anirudhgalagali@gmail.com";
 
 export const SOCIALS = [
   { label: "LinkedIn", href: "https://linkedin.com/in/anirudh-galagali" },
@@ -41,26 +42,40 @@ export function IstClock({ seconds = false }: { seconds?: boolean }) {
   );
 }
 
-/** Page container + the ink footer. The sky, nav and transitions live in the root layout. */
+/** Page container + the ink footer. The landscape, nav and transitions live in the root layout. */
 export function SiteShell({
   children,
   tone = "paper",
+  tint,
+  closing = "contact",
 }: {
   children: React.ReactNode;
-  /** "sky" leaves the page transparent so the cloud shader shows through (home). */
-  tone?: "paper" | "sky";
+  /** "landscape" leaves the page transparent so the hero scene shows through (home). */
+  tone?: "paper" | "landscape";
+  /** Colours the background light, e.g. with a project's accent. */
+  tint?: string;
+  /** Where the footer's big line leads: the Contact page itself points back to the work. */
+  closing?: keyof typeof CLOSING;
 }) {
   return (
-    <main className={`relative flex min-h-[100svh] flex-col ${tone === "paper" ? "paper" : ""}`}>
+    <main className={`relative flex min-h-[100svh] flex-col ${tone === "paper" ? "paper has-air" : ""}`}>
+      {tone === "paper" && <Atmosphere tint={tint} />}
       <div className="flex flex-1 flex-col">{children}</div>
-      <div className="paper relative z-10">
-        <SiteFooter />
+      {/* on Home the footer tucks under the last sheet's light, so its corners never show the landscape */}
+      <div className={`relative z-10 ${tone === "landscape" ? "-mt-10" : ""}`}>
+        <SiteFooter closing={closing} />
       </div>
     </main>
   );
 }
 
-function SiteFooter() {
+const CLOSING = {
+  contact: { label: "Have an idea?", text: "Let’s build it\ntogether.", accent: "together.", href: "/contact", cursor: "Let’s talk" },
+  work: { label: "Not sure yet?", text: "See what\nI’ve built.", accent: "I’ve built.", href: "/work", cursor: "View work" },
+};
+
+function SiteFooter({ closing }: { closing: keyof typeof CLOSING }) {
+  const end = CLOSING[closing];
   const { lenis } = useExperience();
   const ref = useRef<HTMLElement>(null);
 
@@ -69,11 +84,12 @@ function SiteFooter() {
     if (!el || document.documentElement.classList.contains("reduced")) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        ".footer-mark-inner",
-        { yPercent: 62 },
+        ".footer-mark b",
+        { yPercent: 78 },
         {
           yPercent: 0,
-          ease: "none",
+          ease: "power1.out",
+          stagger: 0.07,
           scrollTrigger: { trigger: el, start: "top bottom", end: "max", scrub: 0.4 },
         },
       );
@@ -82,21 +98,18 @@ function SiteFooter() {
   }, []);
 
   return (
-    <footer ref={ref} className="night relative z-10 overflow-hidden rounded-t-[28px] sm:rounded-t-[40px]">
+    <footer ref={ref} className="night has-air z-10 overflow-hidden rounded-t-[28px] sm:rounded-t-[40px]">
+      <Atmosphere tone="night" />
       <div className="mx-auto max-w-[1440px] px-5 pt-16 sm:px-10 sm:pt-24">
         <div className="grid gap-14 lg:grid-cols-[1.4fr_1fr]">
           <div>
-            <p className="label text-white/45">Have an idea?</p>
+            <p className="label text-white/45">{end.label}</p>
             <Link
-              href="/contact"
-              data-cursor-label="Let's talk"
+              href={end.href}
+              data-cursor-label={end.cursor}
               className="group mt-5 inline-flex items-end gap-4 text-[clamp(2.4rem,6.4vw,5.6rem)] font-semibold leading-[0.95] tracking-[-0.05em]"
             >
-              <span>
-                Let&apos;s build it
-                <br />
-                <span className="text-[#4b9bff]">together.</span>
-              </span>
+              <ScrollText text={end.text} accent={end.accent} accentClass="text-[#4b9bff]" />
               <span className="mb-[0.12em] inline-flex h-[0.8em] w-[0.8em] items-center justify-center rounded-full bg-[#f3f1ec] text-[#0b1b33] transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:rotate-45">
                 <ArrowUpRight className="h-[0.45em] w-[0.45em]" strokeWidth={2.2} />
               </span>
@@ -164,9 +177,12 @@ function SiteFooter() {
         </div>
       </div>
 
-      <div className="pointer-events-none mt-6 select-none overflow-hidden" aria-hidden="true">
-        <div className="footer-mark-inner footer-mark pb-[0.03em] text-center text-[#f3f1ec]">
-          anirudh<span className="text-[#4b9bff]">.</span>
+      <div className="pointer-events-none mt-1 select-none overflow-hidden" aria-hidden="true">
+        <div className="footer-mark pb-[0.03em] pt-[0.07em] text-center text-[#f3f1ec]">
+          {"anirudh".split("").map((c, i) => (
+            <b key={i}>{c}</b>
+          ))}
+          <b className="footer-moon">.</b>
         </div>
       </div>
     </footer>
@@ -177,7 +193,7 @@ function SiteFooter() {
 export function SectionLabel({ n, children, className = "" }: { n: string; children: React.ReactNode; className?: string }) {
   return (
     <p className={`label flex items-center gap-3 self-start text-[var(--muted)] ${className}`}>
-      <span className="text-[var(--blue)]">({n})</span>
+      <span className="text-[#0757b5]">({n})</span>
       {children}
     </p>
   );

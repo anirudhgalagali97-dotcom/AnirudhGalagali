@@ -4,7 +4,7 @@ import { useEffect, type RefObject } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { whenIntroDone } from "@/components/experience/experience";
+import { whenPageReady } from "@/components/experience/lifecycle";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -17,7 +17,7 @@ if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger, SplitText)
  *  [data-count]          number counts up to its text value
  *  [data-parallax]       element drifts (value = yPercent range)
  *  [data-clip]           image frame opens from the bottom
- * `immediate` plays the first screen on load instead of on scroll.
+ * Hidden start states also live in globals.css, so nothing flashes before this runs.
  */
 export function useReveals(scope: RefObject<HTMLElement | null>, deps: unknown[] = []) {
   useEffect(() => {
@@ -26,8 +26,9 @@ export function useReveals(scope: RefObject<HTMLElement | null>, deps: unknown[]
     const reduced = document.documentElement.classList.contains("reduced");
     let ctx: gsap.Context | null = null;
     const splits: SplitText[] = [];
+    let disposed = false;
 
-    const stop = whenIntroDone(() => {
+    const stop = whenPageReady(() => {
       ctx = gsap.context(() => {
         const q = <T extends Element = HTMLElement>(s: string) => Array.from(root.querySelectorAll<T & HTMLElement>(s));
 
@@ -43,62 +44,83 @@ export function useReveals(scope: RefObject<HTMLElement | null>, deps: unknown[]
         });
 
         q("[data-split]").forEach((el) => {
-          const split = SplitText.create(el, { type: "lines", mask: "lines", linesClass: "split-line" });
-          splits.push(split);
-          // Give generated mask wrappers comfortable descender room & release clip once settled
-          split.masks.forEach((m) => {
-            const hm = m as HTMLElement;
-            hm.style.paddingTop = "0.05em";
-            hm.style.paddingBottom = "0.18em";
-            hm.style.marginTop = "-0.05em";
-            hm.style.marginBottom = "-0.18em";
-          });
-          gsap.set(el, { visibility: "visible" });
           const delay = parseFloat(el.dataset.split || "0") || 0;
-          gsap.from(split.lines, {
-            yPercent: 108,
-            rotate: 1.2,
-            duration: 1.05,
-            ease: "expo.out",
-            stagger: 0.075,
-            delay,
-            scrollTrigger: onEnter(el),
-            onComplete: () => {
-              split.masks.forEach((m) => {
-                (m as HTMLElement).style.overflow = "visible";
+          let played = false;
+          const split = SplitText.create(el, {
+            type: "lines",
+            mask: "lines",
+            linesClass: "split-line",
+            autoSplit: true, // re-measures lines if the window is resized before they play
+            onSplit: (self) => {
+              if (played) return;
+              // room for descenders inside each mask
+              self.masks.forEach((m) => {
+                const st = (m as HTMLElement).style;
+                st.paddingTop = "0.05em";
+                st.paddingBottom = "0.18em";
+                st.marginTop = "-0.05em";
+                st.marginBottom = "-0.18em";
+              });
+              gsap.set(el, { visibility: "visible" });
+              return gsap.from(self.lines, {
+                yPercent: 108,
+                rotate: 1.2,
+                duration: 1.05,
+                ease: "expo.out",
+                stagger: 0.075,
+                delay,
+                scrollTrigger: onEnter(el),
+                // back to plain text once settled, so headlines wrap naturally on resize
+                onComplete: () => {
+                  played = true;
+                  gsap.delayedCall(0, () => {
+                    if (!disposed) self.revert();
+                  });
+                },
               });
             },
           });
+          splits.push(split);
         });
 
         q("[data-fade]").forEach((el) => {
-          gsap.from(el, {
-            autoAlpha: 0,
-            y: 22,
-            duration: 0.95,
-            ease: "expo.out",
-            delay: parseFloat(el.dataset.fade || "0") || 0,
-            scrollTrigger: onEnter(el),
-          });
+          gsap.fromTo(
+            el,
+            { opacity: 0, y: 22 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.95,
+              ease: "expo.out",
+              delay: parseFloat(el.dataset.fade || "0") || 0,
+              clearProps: "transform",
+              scrollTrigger: onEnter(el),
+            },
+          );
         });
 
         q("[data-rule]").forEach((el) => {
-          gsap.from(el, { scaleX: 0, duration: 1.4, ease: "expo.inOut", scrollTrigger: onEnter(el) });
+          gsap.fromTo(el, { scaleX: 0 }, { scaleX: 1, duration: 1.4, ease: "expo.inOut", scrollTrigger: onEnter(el) });
         });
 
         q("[data-stagger]").forEach((el) => {
-          gsap.from(el.children, {
-            autoAlpha: 0,
-            y: 26,
-            duration: 0.95,
-            ease: "expo.out",
-            stagger: 0.065,
-            scrollTrigger: onEnter(el),
-          });
+          gsap.fromTo(
+            el.children,
+            { opacity: 0, y: 26 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.95,
+              ease: "expo.out",
+              stagger: 0.065,
+              clearProps: "transform",
+              scrollTrigger: onEnter(el),
+            },
+          );
         });
 
         q("[data-count]").forEach((el) => {
-          const raw = el.textContent ?? "";
+          const raw = (el.dataset.value ??= el.textContent ?? ""); // the real figure, even if an earlier count was cut short
           const m = raw.match(/^([^\d]*)([\d.]+)(.*)$/);
           if (!m) return;
           const [, pre, num, post] = m;
@@ -147,6 +169,7 @@ export function useReveals(scope: RefObject<HTMLElement | null>, deps: unknown[]
     });
 
     return () => {
+      disposed = true;
       stop();
       ctx?.revert();
       splits.forEach((s) => s.revert());

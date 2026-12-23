@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import gsap from "gsap";
+import { finishIntro, introStartedAt, revealIntro, whenCardReady } from "@/components/experience/lifecycle";
+
+const UNFOLD_MS = 900; // the letters' CSS animation, start to settled
+const MAX_HOLD_MS = 2400; // never wait longer than this for the 3D card
 
 /**
- * 3-Beat Intro Wordmark Morph (Frosted Atmospheric Veil):
- * 1. Unfold (L → R): Each letter of `anirudh galagali.` slides sideways out from
- *    behind the letter before it, followed by a subtle optical sheen sweep.
- * 2. Collapse (R → L): ` galagali` folds back letter by letter behind `anirudh`,
- *    pulling the blue `.` cleanly flush against `h` until only `anirudh.` remains centered.
- * 3. Arc & Handoff: Only AFTER collapsing, `anirudh.` scales down and glides on a soft
- *    vertical-first curved arc into the live top-left navbar pill as the frosted mist
- *    evaporates into the daylight sky, triggering `ag:intro-done` on arrival.
+ * Loading screen, about two seconds in three overlapping beats:
+ * 1. Unfold: `anirudh galagali.` slides out letter by letter. Pure CSS (see `.intro-go` in
+ *    globals.css), so it runs on the compositor and app start-up can't make it stutter.
+ * 2. Fold: the surname tucks back behind `anirudh` with the blue dot riding its edge.
+ * 3. Hand-off: `anirudh.` glides into the navbar while the veil lifts and the hero begins.
+ * Beats 2 and 3 wait for the 3D card, so nothing heavy happens while they move.
  */
 export function Intro() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -19,7 +21,6 @@ export function Intro() {
   const moverRef = useRef<HTMLDivElement>(null);
   const surnameRef = useRef<HTMLSpanElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
-  const sheenRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -27,189 +28,95 @@ export function Intro() {
     const mover = moverRef.current;
     const surname = surnameRef.current;
     const chrome = chromeRef.current;
-    const sheen = sheenRef.current;
     const html = document.documentElement;
-    const w = window as Window & { __agIntroDone?: boolean };
 
-    const finish = () => {
-      html.classList.add("intro-done");
-      w.__agIntroDone = true;
-      window.dispatchEvent(new Event("ag:intro-done"));
-    };
-
+    // Already played this session (or skipped): CSS keeps it hidden, nothing to animate
     if (!root || !backdrop || !mover || !surname || !chrome || html.classList.contains("intro-seen")) {
-      finish();
+      finishIntro();
       return;
     }
 
+    // keys can't scroll the page behind the loading screen (wheel and touch are held by Lenis)
+    const holdKeys = (e: KeyboardEvent) => {
+      if (html.classList.contains("intro-done")) return;
+      if ([" ", "PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp"].includes(e.key)) e.preventDefault();
+    };
+    window.addEventListener("keydown", holdKeys);
+
     let tl: gsap.core.Timeline | null = null;
-    let cancelled = false;
+    let raf = 0;
+    let started = false;
 
-    const run = () => {
-      if (cancelled) return;
-      const firstChars = Array.from(root.querySelectorAll<HTMLElement>(".intro__first .intro__ch"));
-      const surnameChars = Array.from(surname.querySelectorAll<HTMLElement>(".intro__ch"));
-      const dotChar = root.querySelector<HTMLElement>(".intro__dot .intro__ch");
-      const allChars = [...firstChars, ...surnameChars, ...(dotChar ? [dotChar] : [])];
-      const reverseSurnameChars = [...surnameChars].reverse();
+    const leave = () => {
+      if (started) return;
+      started = true;
+      const word = mover.firstElementChild as HTMLElement;
+      const dot = root.querySelector<HTMLElement>(".intro__dot")!;
+      const chars = Array.from(root.querySelectorAll<HTMLElement>(".intro__ch"));
+      const tail = Array.from(surname.querySelectorAll<HTMLElement>(".intro__ch")).reverse();
 
-      const lineBar = chrome.querySelector(".intro__line i");
-      const meta = chrome.querySelector(".intro__meta");
+      // the letters have settled: hand them from CSS to GSAP
+      gsap.set(chars, { animation: "none", opacity: 1 });
 
-      // Lock surname's natural width so Beat 2 folds it cleanly to 0 with no jump
-      const naturalSurnameWidth = surname.getBoundingClientRect().width;
-      gsap.set(surname, { width: naturalSurnameWidth });
-
-      // Clear any leftover pixel x and set exact starting lateral offset via xPercent ONLY
-      gsap.set(allChars, { x: 0, xPercent: -102, opacity: 0 });
-      if (allChars[0]) {
-        gsap.set(allChars[0], { x: 0, xPercent: -28, opacity: 0 });
-      }
-      if (sheen) gsap.set(sheen, { xPercent: -130, opacity: 0 });
-
-      // Measure live navbar `anirudh.` position & font size (scrollbar-gutter: stable prevents shift)
+      // measure once, then move with transforms only
+      const fold = surname.getBoundingClientRect().width;
       const navText = document.querySelector<HTMLElement>("[data-nav-brand-text]");
-      const moverRect = mover.getBoundingClientRect();
-      const targetRect = navText?.getBoundingClientRect();
+      const from = mover.getBoundingClientRect();
+      const to = navText?.getBoundingClientRect();
+      const scale = (navText ? parseFloat(getComputedStyle(navText).fontSize) : 21) / parseFloat(getComputedStyle(word).fontSize);
+      const x = to ? to.left + to.width / 2 - (from.left + from.width / 2) : 0;
+      const y = to ? to.top + to.height / 2 - (from.top + from.height / 2) : 44 - window.innerHeight / 2;
 
-      const startFontPx = parseFloat(getComputedStyle(mover.firstElementChild as Element).fontSize) || 72;
-      const targetFontPx = navText ? parseFloat(getComputedStyle(navText).fontSize) || 21 : 21;
-      const targetScale = targetFontPx / startFontPx;
+      const FOLD = { duration: 0.56, ease: "power2.inOut" };
+      const FLY = 0.4;
+      const LAND = FLY + 0.84;
 
-      const targetX = targetRect
-        ? targetRect.left + targetRect.width / 2 - (moverRect.left + moverRect.width / 2)
-        : 0;
-      const targetY = targetRect
-        ? targetRect.top + targetRect.height / 2 - (moverRect.top + moverRect.height / 2)
-        : -(window.innerHeight / 2 - 44);
+      tl = gsap
+        .timeline({ onComplete: () => html.classList.add("intro-seen") })
+        .to(chrome, { opacity: 0, y: -5, duration: 0.24, ease: "sine.out" }, 0)
 
-      tl = gsap.timeline({
-        onComplete: () => {
-          gsap.set(root, { display: "none" });
-        },
-      });
+        // ---- fold: the dot rides the closing edge while the word stays centred
+        .to(tail, { xPercent: -22, opacity: 0, duration: 0.2, ease: "sine.in", stagger: 0.036 }, 0)
+        .fromTo(surname, { clipPath: "inset(-30% 0% -30% 0%)" }, { clipPath: "inset(-30% 100% -30% 0%)", ...FOLD }, 0)
+        .to(dot, { x: -fold, ...FOLD }, 0)
+        .to(word, { x: fold / 2, ...FOLD }, 0)
 
-      // ---- BEAT 1: Unfold letter by letter, sliding out from behind each previous letter
-      if (allChars.length > 0) {
-        tl.to(allChars[0], { x: 0, xPercent: 0, opacity: 1, duration: 0.42, ease: "expo.out" }, 0.06);
-        if (allChars.length > 1) {
-          tl.to(
-            allChars.slice(1),
-            {
-              x: 0,
-              xPercent: 0,
-              opacity: 1,
-              duration: 0.48,
-              ease: "expo.out",
-              stagger: 0.038,
-            },
-            0.12,
-          );
-        }
-      }
+        // ---- hand-off: a soft arc (rising slightly ahead of moving sideways) as the veil lifts
+        .to(mover, { y, duration: 0.8, ease: "power3.inOut" }, FLY)
+        .to(mover, { x, scale, duration: 0.84, ease: "power3.inOut" }, FLY)
+        .to(backdrop, { yPercent: -100, duration: 1, ease: "power2.inOut" }, FLY)
+        .to(backdrop, { opacity: 0, duration: 0.7, ease: "sine.inOut" }, FLY + 0.2)
+        .add(revealIntro, FLY + 0.3)
 
-      tl.fromTo(lineBar, { scaleX: 0 }, { scaleX: 1, duration: 1.12, ease: "power2.inOut" }, 0.08)
-        .fromTo(
-          meta,
-          { opacity: 0, letterSpacing: "0.24em", y: 5 },
-          { opacity: 1, letterSpacing: "0.18em", y: 0, duration: 0.58, ease: "expo.out" },
-          0.26,
-        );
-
-      // Subtle optical light glint passing gently across the unfolded wordmark
-      if (sheen) {
-        tl.to(sheen, { opacity: 0.85, duration: 0.14 }, 1.14)
-          .to(sheen, { xPercent: 145, duration: 0.55, ease: "power2.inOut" }, 1.14)
-          .to(sheen, { opacity: 0, duration: 0.18 }, 1.54);
-      }
-
-      // Quiet fade of hairline + caption right before collapse begins
-      tl.to(chrome, { opacity: 0, y: -6, duration: 0.24, ease: "power2.in" }, 1.48)
-
-        // ---- BEAT 2: Clean right → left fold — letters tuck subtly without piling up,
-        // while `surname` shrinks smoothly so the blue `.` glides flush against `h`.
-        .to(
-          reverseSurnameChars,
-          {
-            x: 0,
-            xPercent: -22,
-            opacity: 0,
-            duration: 0.22,
-            ease: "power2.in",
-            stagger: 0.042,
-          },
-          1.56,
-        )
-        .to(
-          surname,
-          {
-            width: 0,
-            duration: 0.66,
-            ease: "power2.inOut",
-          },
-          1.56,
-        )
-        .set(surname, { display: "none" }, 2.24)
-
-        // ---- BEAT 3: Soft curved arc up to the live navbar `anirudh.` pill (vertical leads slightly)
-        .to(
-          mover,
-          {
-            y: targetY,
-            duration: 0.88,
-            ease: "power3.inOut",
-          },
-          2.34,
-        )
-        .to(
-          mover,
-          {
-            x: targetX,
-            scale: targetScale,
-            duration: 0.92,
-            ease: "expo.inOut",
-          },
-          2.39,
-        )
-        // Frosted mist evaporates softly upward into the bright daylight sky
-        .to(
-          backdrop,
-          {
-            clipPath: "inset(0% 0% 100% 0% round 0% 0% 48% 48% / 0% 0% 12% 12%)",
-            duration: 0.92,
-            ease: "power3.inOut",
-          },
-          2.38,
-        )
-        .to(
-          backdrop,
-          {
-            opacity: 0,
-            duration: 0.62,
-            ease: "power2.inOut",
-          },
-          2.6,
-        )
-
-        // Exact frame `anirudh.` locks into the navbar -> hand off cleanly & reveal Hero!
+        // `anirudh.` is exactly over the navbar's: the live pill fades in underneath,
+        // and only then does the flying copy leave, so the wordmark never blinks.
         .add(() => {
-          finish();
+          finishIntro();
           gsap.set(root, { pointerEvents: "none" });
-        }, 3.31);
+        }, LAND)
+        .to(mover, { opacity: 0, duration: 0.2, ease: "none" }, LAND + 0.5);
     };
 
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => requestAnimationFrame(run));
-    } else {
-      requestAnimationFrame(run);
-    }
+    // leave once the letters have settled and the card is ready (or has taken too long)
+    const mountedAt = performance.now();
+    let cardReady = false;
+    const stopCardWait = whenCardReady(() => (cardReady = true));
+    const poll = (now: number) => {
+      const age = now - (introStartedAt() ?? Infinity);
+      if ((age > UNFOLD_MS && cardReady) || age > MAX_HOLD_MS || now - mountedAt > MAX_HOLD_MS + 1500) return leave();
+      raf = requestAnimationFrame(poll);
+    };
+    raf = requestAnimationFrame(poll);
 
     return () => {
-      cancelled = true;
+      cancelAnimationFrame(raf);
+      stopCardWait();
+      window.removeEventListener("keydown", holdKeys);
       tl?.kill();
     };
   }, []);
 
+  const order = (i: number) => ({ "--i": i }) as CSSProperties;
   const firstLetters = "anirudh".split("");
   const surnameLetters = ["\u00A0", ..."galagali".split("")];
   const totalZ = firstLetters.length + surnameLetters.length + 2;
@@ -217,7 +124,6 @@ export function Intro() {
   return (
     <div ref={rootRef} className="intro-root" aria-hidden="true">
       <div ref={backdropRef} className="intro__backdrop">
-        <div className="intro__sun" aria-hidden="true" />
         <div className="intro__grain" aria-hidden="true" />
       </div>
       <div className="intro__stage">
@@ -226,7 +132,7 @@ export function Intro() {
             <span className="intro__first inline-flex items-baseline">
               {firstLetters.map((c, i) => (
                 <span key={i} className="intro__mask" style={{ zIndex: totalZ - i }}>
-                  <span className="intro__ch">{c}</span>
+                  <span className="intro__ch" style={order(i)}>{c}</span>
                 </span>
               ))}
             </span>
@@ -238,21 +144,17 @@ export function Intro() {
                   className="intro__mask"
                   style={{ zIndex: totalZ - firstLetters.length - i }}
                 >
-                  <span className="intro__ch">{c}</span>
+                  <span className="intro__ch" style={order(firstLetters.length + i)}>{c}</span>
                 </span>
               ))}
             </span>
 
             <span className="intro__dot inline-flex items-baseline">
               <span className="intro__mask" style={{ zIndex: 1 }}>
-                <span className="intro__ch text-[#086bd9]">.</span>
+                <span className="intro__ch text-[#086bd9]" style={order(totalZ - 2)}>.</span>
               </span>
             </span>
 
-            {/* Subtle optical sheen contained without clipping descenders */}
-            <span className="pointer-events-none absolute -inset-x-[4%] -inset-y-[22%] overflow-hidden" aria-hidden="true">
-              <span ref={sheenRef} className="intro__sheen" />
-            </span>
           </div>
         </div>
 

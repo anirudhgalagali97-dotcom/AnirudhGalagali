@@ -1,57 +1,57 @@
-# Anirudh Galagali — Portfolio v4 ("Sky Glass" upgrade)
+# Anirudh Galagali: portfolio
 
-The original v4 is kept untouched in `../anirudh-portfolio-v4-original/`. What changed and why: `UPGRADE_PLAN.md`.
-
-## Upgrade summary
-- **One persistent sky:** `CloudShader` lives in the root layout (`components/experience/experience.tsx`) and keeps drifting across pages.
-- **Smooth scroll:** Lenis synced to GSAP ScrollTrigger. **Route transitions:** a cloud-white veil on every internal link.
-- **First-visit intro** (once per session), floating glass nav with a sliding active pill, cursor sun-glow, magnetic buttons, spotlight-border glass cards.
-- **Fonts:** Inter variable + Geist Mono, self-hosted via `next/font/local` (`app/fonts`).
-- **Home** is now a short story: hero (same card) → statement → selected work (pinned horizontal rail) → capabilities → process → closing call to action.
-- **Work:** direction-aware 3D slate transitions, swipe/drag, `/work?p=<id>` deep links, scroll-locked modal.
-- **Contact:** on the shared sky, floating-label form, project-type chips; Send opens the visitor's mail app with everything filled in.
-- Project data moved to `lib/projects.ts`.
-
-
-Next.js App Router + React 19 + TypeScript + Tailwind CSS 4, structured for shadcn (`components/ui`, `lib/utils.ts`, `components.json`).
+Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, GSAP, Lenis and Three.js. Every page is prerendered; the only server code is the contact endpoint.
 
 ## Run
 
 ```bash
 npm install
-npm run dev
+npm run dev      # http://localhost:3000
+npm run build && npm start
 ```
 
-Open http://localhost:3000, with `/work` and `/contact` pages.
+## Settings
 
-## Included features
+Copy `.env.example` to `.env.local`, and add the same values at your host **before building**.
 
-- **Home**: Original tilt-and-flip holographic card, stronger blue ring, functional `/work` overlay over the card's *Explore my work* footer CTA, standalone work/contact links.
-- **Shared background**: The supplied Aceternity `CloudShader` from the attached code, used as supplied with its original defaults on all three pages. Requires browser WebGL.
-- **Work**: Supplied interactive `CardDeckCarousel` with four original project-cover SVG illustrations and a synchronized case-study panel. Use drag or arrow keys to advance. Autoplay intentionally disabled so visitors can read the case studies.
-- **Contact**: Light blue globe-style CSS/SVG decorative centerpiece, inquiry form that prepares a message in the visitor's mail app, and supplied-style `LogoMarquee` footer. Technology logos are credited as tools/platforms, not clients.
+| Variable | What it does |
+|---|---|
+| `NEXT_PUBLIC_SITE_URL` | Final domain, used by share previews, `sitemap.xml` and `robots.txt` |
+| `RESEND_API_KEY` | Sends the contact form straight to your inbox through [Resend](https://resend.com). Without it, the form opens the visitor's mail app |
+| `CONTACT_FROM`, `CONTACT_TO` | Optional sender (on a domain verified in Resend) and inbox |
 
-## Before publishing
+## Where things live
 
-1. Set your actual contact email in `.env.local`:
-   ```env
-   NEXT_PUBLIC_CONTACT_EMAIL=your-real-address@example.com
-   ```
-   Without it, the email composer opens with the recipient blank; visitors must enter it themselves. This deliberately avoids inventing contact details. The form is *not* a backend contact service.
-2. Update the LinkedIn/GitHub/Instagram links in `components/site-layout.tsx` with your real URLs. Current URLs are generic placeholders.
-3. Project visuals are original **illustrative SVG mockups**, not screenshots of deployed products. Personal concepts/prototypes are explicitly distinguished from professional contributions.
-4. The footer marquee loads logo SVGs from the URLs provided in your reference; connectivity/content blockers may affect their display.
+| Path | What |
+|---|---|
+| `lib/projects.ts` | All project content. `DISCIPLINES` at the end says which projects belong to which kind of work and its tech stack; `PROJECT_SLOTS` is how many rows each page shows, blanks included (set it to `0` before launch to hide the blanks) |
+| `CARD_COPY` in `components/hero/card-textures.ts` | The words on both sides of the card |
+| `lib/site.ts` | Email address, site URL, contact form options |
+| `components/site-layout.tsx` | Footer and social links |
+| `components/hero/` | Home hero. `hero.tsx` runs it; `landscape.tsx` is the scene behind (a contour drawing that turns into a solid landscape); `card-stage.ts` is the 3D card, `card-faces.ts` its two faces and `card-textures.ts` its words, type and buttons; `headline.tsx` and `scroll-cue.tsx` are the type ("idea" and "life" are vector paths in `headline-glyphs.ts`) |
+| `public/anirudh-portrait.webp` | The portrait on the card and in the career window. The full-quality original is `art/anirudh-portrait.png`, which is not published |
+| `app/opengraph-image.jpg` | The picture shown when the site is shared, taken from the hero |
+| `components/home/about.tsx` | The rest of Home, ending in the project cards (`work-deck.tsx`). Its career window is `career.tsx`, with the words in `lib/career.ts`; the gears are `tiny-machine.tsx` |
+| `components/work/`, `components/contact-page.tsx` | Work list, one page per kind of work (`discipline-page.tsx`) whose projects open in place (`project-details.tsx`), Contact |
+| `components/work/workflow-live.tsx`, `lib/cattleco-flow.ts` | CattleCo live workflow: nodes, wires and the sample order |
+| `components/work/reading-run.tsx`, `lib/starscope-run.ts` | StarScope: a recorded model run with word probabilities and the README lines it attended to |
+| `components/project-visual.tsx`, `components/project-shots.tsx` | Project covers and the real-screens gallery (images in `public/work/`) |
+| `components/experience/` | Smooth scroll, intro, nav, cursor, and the page transition (`dive.ts`, with its night sky in `dive-sky.ts`: the dot becomes the full stop you fly through) |
+| `components/experience/lifecycle.ts` | Signals that start entrances only once the page is visible |
+| `components/motion/atmosphere.tsx` | The living backgrounds: paper with weather-map lines, and the footer's night. `MOODS` holds the colours |
+| `components/motion/use-touch-light.ts` | Light (`.glow`) and lean (`.tilt`) that follow the cursor |
+| `components/motion/use-reveals.ts` | `data-*` scroll reveals (their hidden start states are in `globals.css`) |
+| `components/ui/text-scroll-animation.tsx` | Letters and icons that assemble on scroll: `ScrollText` (headings) and `ScrollItems` (lists) |
+| `lib/toolbox.ts` | The line of tools in the Toolbox; the logos are symbols in `public/tools/toolbox.svg` |
+| `app/globals.css` | Colours, type and shared styles |
 
-## Structure
+## Behaviour worth knowing
 
-- `components/ui/cloud-shader.tsx`: user-supplied shader code, preserved
-- `components/ui/card-deck-carousel.tsx`: user-supplied deck component, preserved
-- `components/ui/logo-marquee.tsx`: integrated marquee with Motion/react-use-measure
-- `components/ui/holographic-business-card.tsx`: existing hero card, with border and work-link overlay
-- `components/site-layout.tsx`: header, shared background, socials/footer
-- `components/hero-section.tsx`: homepage
-- `components/work-page.tsx`: work carousel and case studies
-- `components/contact-page.tsx`: globe and contact experience
-- `public/projects/*.svg`: editable project cover illustrations
-
-No extra providers are required. Existing shadcn-compatible folder structure and aliases remain in place.
+- The intro plays once per browser session, only when Home is the first page.
+- With reduced motion on, there is no intro, page transition or smooth scroll, and all content shows at rest.
+- The hero's reveal is one GSAP timeline, `cardIn()` in `components/hero/hero.tsx`; `FALL` and `IMPACT` set when the card drops and when the headline bursts out.
+- The nav is a location capsule, not a menu: on Home it names the `data-nav-section` in view, elsewhere the page. Work and Contact are reached from the card's two buttons, which `paintButton()` in `card-textures.ts` draws live.
+- The cursor (`components/experience/cursor.tsx`) is the wordmark's blue dot. `data-cursor-label="…"` opens the dot into a pill with that word inside; `data-cursor="quiet"` keeps it out of the way of elements with their own hover. Quick movement draws a thin contrail (`TRAIL`). Only in the Toolbox (`data-cursor-tools`) does it shake loose the AI tool logos in `public/tools/` instead (from Lobe Icons, MIT; list in `TOOLS`). Touch and reduced motion use the normal pointer.
+- The page goes from the hero's landscape to morning paper, the landscape again behind the Toolbox, dusk, then night. `data-air="morning|calm|wind|dusk"` on a block sets the background's mood while it holds the screen. The paper and night backgrounds share one WebGL context and the landscape has its own; all draw only while visible and fall back to CSS gradients.
+- When the card lands, a wave runs out from under it and the landscape turns from drawing to model (`uBuild` in `landscape.tsx`; its `IMPACT` must match the one in `hero.tsx`).
+- Without WebGL, the hero shows pictures of the card, `public/card/front.webp` and `back.webp`. Retake them, and the share image, if the card's design or words change.

@@ -1,89 +1,85 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import CloudShader from "@/components/ui/cloud-shader";
+import { Landscape } from "@/components/hero/landscape";
 import { Nav } from "@/components/experience/nav";
 import { Intro } from "@/components/experience/intro";
-import { Reticle } from "@/components/experience/reticle";
+import { finishIntro, lowerCurtain, markReady, raiseCurtain, whenPageReady } from "@/components/experience/lifecycle";
+import { Cursor } from "@/components/experience/cursor";
+import { Dive } from "@/components/experience/dive";
+import { DISCIPLINES } from "@/lib/projects";
+import { useTouchLight } from "@/components/motion/use-touch-light";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
 
-type Ctx = { lenis: Lenis | null; navigate: (href: string) => void };
+/** The name the page transition writes. Work pages go by their discipline. */
+function nameOf(pathname: string) {
+  if (pathname === "/") return "anirudh"; // the landing dot completes the wordmark
+  if (pathname === "/work") return "Work";
+  if (pathname === "/contact") return "Contact";
+  if (pathname === "/templates") return "Templates";
+  return DISCIPLINES.find((d) => pathname === `/work/${d.id}`)?.title ?? "Lost";
+}
+
+type Ctx = { lenis: Lenis | null; navigate: (href: string, from?: { x: number; y: number }) => void };
 const ExperienceContext = createContext<Ctx>({ lenis: null, navigate: () => {} });
 export const useExperience = () => useContext(ExperienceContext);
 
-/** Marks the intro as finished: reveals the nav and lets pages start their entrances. */
-export function finishIntro() {
-  if (typeof window === "undefined") return;
-  const w = window as Window & { __agIntroDone?: boolean };
-  if (w.__agIntroDone) return;
-  w.__agIntroDone = true;
-  document.documentElement.classList.add("intro-done");
-  try {
-    sessionStorage.setItem("ag-intro", "1");
-  } catch {}
-  window.dispatchEvent(new Event("ag:intro-done"));
-}
-
-/** Resolves once the first-visit intro has lifted (immediately on repeat visits). */
-export function whenIntroDone(cb: () => void) {
-  if (typeof window === "undefined") return () => {};
-  const w = window as Window & { __agIntroDone?: boolean };
-  if (w.__agIntroDone || document.documentElement.classList.contains("intro-seen")) {
-    const id = requestAnimationFrame(() => cb());
-    return () => cancelAnimationFrame(id);
-  }
-  const on = () => cb();
-  window.addEventListener("ag:intro-done", on, { once: true });
-  return () => window.removeEventListener("ag:intro-done", on);
-}
-
 export function Experience({ children }: { children: React.ReactNode }) {
   const [lenis, setLenis] = useState<Lenis | null>(null);
-  const veilRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
+  const diveCanvas = useRef<HTMLCanvasElement>(null);
+  const dive = useRef<Dive | null>(null);
+  const rescue = useRef<ReturnType<typeof setTimeout>>(undefined);
   const router = useRouter();
   const pathname = usePathname();
   const pending = useRef<string | null>(null);
+  const popped = useRef(false);
   const reduced = useRef(false);
+  const [covered, setCovered] = useState(false);
 
   // the loader lives in the home hero; any other first page has no intro
   useEffect(() => {
+    markReady();
     if (location.pathname !== "/") finishIntro();
   }, []);
 
   // ------------------------------------------------------------ smooth scroll, synced to ScrollTrigger
   useEffect(() => {
     reduced.current = document.documentElement.classList.contains("reduced");
-    const updateProgress = () => {
-      const bar = progressRef.current;
-      if (!bar) return;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      bar.style.transform = `scaleX(${p})`;
+    const updateCovered = () => {
+      // paper covers the landscape except at the top and through the Toolbox window: otherwise it rests
+      const past = window.scrollY > window.innerHeight * 1.1;
+      const w = past ? document.querySelector("[data-landscape-window]")?.getBoundingClientRect() : undefined;
+      const open = !!w && w.top < innerHeight + 120 && w.bottom > -40;
+      setCovered(past && !open);
     };
-    updateProgress();
-    window.addEventListener("scroll", updateProgress, { passive: true });
-    window.addEventListener("resize", updateProgress, { passive: true });
+    updateCovered();
+    window.addEventListener("scroll", updateCovered, { passive: true });
+    window.addEventListener("resize", updateCovered, { passive: true });
 
     if (reduced.current) {
       return () => {
-        window.removeEventListener("scroll", updateProgress);
-        window.removeEventListener("resize", updateProgress);
+        window.removeEventListener("scroll", updateCovered);
+        window.removeEventListener("resize", updateCovered);
       };
     }
-    const l = new Lenis({ lerp: 0.085, wheelMultiplier: 0.95, anchors: { offset: -20 } });
+    const l = new Lenis({ lerp: 0.085, wheelMultiplier: 0.95 });
     l.on("scroll", () => {
       ScrollTrigger.update();
-      updateProgress();
+      updateCovered();
     });
     const tick = (t: number) => l.raf(t * 1000);
     gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+    // scroll needs true time; the intro keeps GSAP's lag smoothing so a slow frame never skips letters
+    if (!document.documentElement.classList.contains("intro-done")) l.stop();
+    const stopWait = whenPageReady(() => {
+      gsap.ticker.lagSmoothing(0);
+      l.start();
+    });
     setLenis(l);
     // keep trigger positions honest when the page grows (images, split text, route changes)
     let rt: ReturnType<typeof setTimeout> | undefined;
@@ -98,11 +94,12 @@ export function Experience({ children }: { children: React.ReactNode }) {
     ro.observe(document.body);
     document.fonts?.ready.then(() => {
       ScrollTrigger.refresh();
-      updateProgress();
+      updateCovered();
     });
     return () => {
-      window.removeEventListener("scroll", updateProgress);
-      window.removeEventListener("resize", updateProgress);
+      window.removeEventListener("scroll", updateCovered);
+      window.removeEventListener("resize", updateCovered);
+      stopWait();
       gsap.ticker.remove(tick);
       ro.disconnect();
       clearTimeout(rt);
@@ -110,36 +107,57 @@ export function Experience({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // ------------------------------------------------------------ route transitions: a cloud-white veil
+  // ------------------------------------------------------------ route transitions: through the full stop (see dive.ts)
   const navigate = useCallback(
-    (href: string) => {
+    (href: string, from?: { x: number; y: number }) => {
       const url = new URL(href, location.href);
       if (url.pathname === location.pathname) {
-        if (url.hash) lenis?.scrollTo(url.hash, { offset: -20 });
-        else lenis?.scrollTo(0);
+        const target = url.hash ? document.querySelector<HTMLElement>(url.hash) : null;
+        if (lenis) lenis.scrollTo(target ?? 0, { offset: target ? -20 : 0 });
+        else window.scrollTo(0, target ? target.getBoundingClientRect().top + window.scrollY : 0);
         return;
       }
-      if (reduced.current || !veilRef.current) {
+      if (pending.current) return; // already on the way
+      if (reduced.current || !diveCanvas.current) {
         router.push(url.pathname + url.search + url.hash);
         return;
       }
       pending.current = url.pathname;
+      popped.current = false;
+      lowerCurtain();
       lenis?.stop();
-      gsap.killTweensOf(veilRef.current);
-      gsap.fromTo(
-        veilRef.current,
-        { autoAlpha: 0, clipPath: "inset(100% 0% 0% 0% round 50% 50% 0% 0% / 18% 18% 0% 0%)" },
-        {
-          autoAlpha: 1,
-          clipPath: "inset(0% 0% 0% 0% round 0% 0% 0% 0% / 0% 0% 0% 0%)",
-          duration: 0.62,
-          ease: "expo.inOut",
-          onComplete: () => router.push(url.pathname + url.search + url.hash),
-        },
-      );
+      const to = url.pathname + url.search + url.hash;
+      dive.current ??= new Dive(diveCanvas.current);
+      dive.current.cover(from ?? { x: innerWidth / 2, y: innerHeight / 2 }, nameOf(url.pathname), () => {
+        router.push(to);
+        rescue.current = setTimeout(() => location.assign(to), 12000); // the route never arrived: load it the plain way
+      });
     },
     [lenis, router],
   );
+
+  // the transition's night is painted while nothing else is going on, and again when the screen changes size
+  useEffect(() => {
+    if (reduced.current) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const paint = () => {
+      if (!diveCanvas.current || pending.current) return;
+      dive.current ??= new Dive(diveCanvas.current);
+      dive.current.prepare();
+    };
+    const soon = (wait: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(paint, { timeout: 2500 }) : paint()), wait);
+    };
+    const onResize = () => soon(500);
+    const stop = whenPageReady(() => soon(4200)); // after the card has landed
+    addEventListener("resize", onResize);
+    return () => {
+      stop();
+      clearTimeout(timer);
+      removeEventListener("resize", onResize);
+    };
+  }, []);
 
   // intercept internal links everywhere, so every <Link>/<a> gets the transition
   useEffect(() => {
@@ -152,31 +170,52 @@ export function Experience({ children }: { children: React.ReactNode }) {
       const url = new URL(href, location.href);
       if (url.origin !== location.origin) return;
       e.preventDefault();
-      navigate(url.href);
+      // a keyboard press has no position of its own: start from the link
+      const box = a.getBoundingClientRect();
+      navigate(url.href, e.detail ? { x: e.clientX, y: e.clientY } : { x: box.left + box.width / 2, y: box.top + box.height / 2 });
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [navigate]);
 
-  // the new page is in: reset scroll, lift the veil
+  const cancelDive = useCallback(() => {
+    pending.current = null;
+    clearTimeout(rescue.current);
+    dive.current?.stop();
+    raiseCurtain();
+    lenis?.start();
+  }, [lenis]);
+
+  // back/forward: no transition, and the browser's own scroll position is kept
   useEffect(() => {
-    lenis?.scrollTo(0, { immediate: true, force: true });
-    if (progressRef.current) progressRef.current.style.transform = "scaleX(0)";
+    const onPop = () => {
+      popped.current = true;
+      if (pending.current) cancelDive();
+    };
+    window.addEventListener("popstate", onPop, true);
+    return () => window.removeEventListener("popstate", onPop, true);
+  }, [cancelDive]);
+
+  // the new page is in: reset scroll, fly through to it
+  useEffect(() => {
+    // "Back" pressed mid-transition can arrive here first, with a page other than the one we left for
+    const turnedBack = !!pending.current && pending.current !== pathname;
+    const isPop = popped.current || turnedBack;
+    popped.current = false;
+    if (!isPop) {
+      const target = location.hash ? document.querySelector<HTMLElement>(location.hash) : null;
+      lenis?.scrollTo(target ?? 0, { immediate: true, force: true });
+    }
+    if (turnedBack) return cancelDive();
     if (!pending.current) return;
     pending.current = null;
-    const v = veilRef.current;
-    if (!v) return;
+    clearTimeout(rescue.current);
     requestAnimationFrame(() => {
       ScrollTrigger.refresh();
-      gsap.to(v, {
-        clipPath: "inset(0% 0% 100% 0% round 0% 0% 50% 50% / 0% 0% 18% 18%)",
-        duration: 0.9,
-        ease: "expo.inOut",
-        delay: 0.08,
-        onComplete: () => {
-          gsap.set(v, { autoAlpha: 0 });
-          lenis?.start();
-        },
+      // the page's own entrance starts as it comes into view, not behind the night
+      dive.current?.open(() => {
+        raiseCurtain();
+        lenis?.start();
       });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,31 +223,30 @@ export function Experience({ children }: { children: React.ReactNode }) {
 
   const isHome = pathname === "/";
   useEffect(() => {
-    document.documentElement.style.background = isHome ? "#8cbfe8" : "#0b1b33";
+    document.documentElement.style.background = isHome ? "#0b1740" : "#0b1b33";
     document.body.style.background = isHome ? "" : "#f3f1ec";
   }, [isHome]);
 
+  useTouchLight();
+
+  const ctx = useMemo(() => ({ lenis, navigate }), [lenis, navigate]);
+
   return (
-    <ExperienceContext.Provider value={{ lenis, navigate }}>
+    <ExperienceContext.Provider value={ctx}>
       {isHome && (
-      <div data-sky className="pointer-events-none fixed inset-0 z-0 bg-[#8cbfe8]" aria-hidden="true">
-        <CloudShader className="h-full w-full" />
-        {/* depth: the sky deepens a touch toward the top, keeps type legible */}
-        <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_0%,rgba(16,58,122,0.2),transparent_62%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(14,42,79,0.06)_0%,transparent_28%,transparent_72%,rgba(255,255,255,0.08)_100%)]" />
-      </div>
+        <>
+          {/* sized to the largest mobile viewport, so the browser's collapsing toolbar never resizes the landscape */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[100lvh]" aria-hidden="true">
+            <Landscape className="absolute inset-0" paused={covered} />
+          </div>
+          <div className="landscape-grain" aria-hidden="true" />
+        </>
       )}
-      <div className="sky-grain" aria-hidden="true" />
-      <div ref={progressRef} className="scroll-progress" aria-hidden="true" />
       <Nav />
       <div className="relative z-10">{children}</div>
-      <div ref={veilRef} className="veil" aria-hidden="true">
-        <span className="veil__mark">
-          anirudh<b>.</b>
-        </span>
-      </div>
+      <canvas ref={diveCanvas} className="dive" aria-hidden="true" />
       {isHome && <Intro />}
-      <Reticle />
+      <Cursor />
     </ExperienceContext.Provider>
   );
 }

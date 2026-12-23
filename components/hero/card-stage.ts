@@ -1,43 +1,36 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { CardArt } from "./card-textures";
+import { backFrag, frontFrag } from "./card-faces";
+import { BUTTON_BLEED, paintButton, type CardArt, type CardButton } from "./card-textures";
 
 const ASPECT = 55 / 91;
-const DEPTH = 0.016; // a thick, premium card
+const DEPTH = 0.021; // a thick, premium card
 const RADIUS = 3.5 / 91;
 const FOV = 28;
 const CAM_Z = 12;
-export const SKY_TOP = 78; // camera altitude where the film opens
+/** The card rests at a slight angle, like something set down rather than aligned (radians). */
+export const REST_TILT = 0.052;
+const FLIGHT = 44; // how far the bank of haze travels toward the lens during the reveal
 
 /** Everything the GSAP timelines drive. Plain numbers only. */
 export type StageState = {
   // card
-  toSlot: number; // 0 = centre of frame, 1 = resting in its DOM slot
-  cardRelY: number; // card height relative to the camera (world units)
+  cardRelY: number; // height above its resting slot (world units)
   cardZ: number;
   rotX: number;
   rotY: number;
   rotZ: number;
-  holo: number;
-  flash: number; // foil sweep progress (auto-advances once > 0)
-  // camera
-  camY: number; // altitude
-  lookY: number; // where it looks, relative to its altitude
-  camZ: number;
-  roll: number;
-  shake: number;
-  fovKick: number;
-  // world
-  day: number; // 0 night → 1 day
-  bg: number; // opacity of the 3D sky (fades out to hand over to the page sky)
-  clouds: number;
-  speed: number; // speed streaks
-  puff: number; // landing blast pushes clouds outward
-  ring: number; // shockwave progress (0 … 1)
-  flare: number;
-  particles: number;
-  halo: number;
+  holo: number; // strength of the light under the pointer
+  flash: number; // light sweep progress (auto-advances once > 0)
   scroll: number;
+  // the reveal
+  cardX: number;
+  spin: number; // extra turns around the card's own axis
+  light: number; // exposure of the artwork: < 1 is backlit
+  fly: number; // 0 → 1: the bank of haze rushes past the camera
+  flare: number;
+  ring: number; // the ripple pushed outward by the landing (0 → 1)
+  shadow: number;
 };
 
 const vert = /* glsl */ `
@@ -48,52 +41,36 @@ const vert = /* glsl */ `
   }
 `;
 
-// Holographic foil: pastel band differenced against the card's own Voronoi shard
-// texture, pooled under the pointer, plus a light sweep on flips and on landing.
-const foilFrag = /* glsl */ `
-  uniform sampler2D uShards;
+// Light on the paper: a faint pool under the pointer, and a sweep on flips and on landing.
+const sheenFrag = /* glsl */ `
   uniform vec2 uPointer;
-  uniform vec2 uView;
   uniform float uHolo;
   uniform float uFlash;
-  uniform float uTime;
+  uniform float uGlint;
   varying vec2 vUv;
-  vec3 pastel(float h) {
-    vec3 c = 0.5 + 0.5 * cos(6.28318 * (h + vec3(0.0, 0.33, 0.67)));
-    return mix(c, vec3(1.0), 0.38);
-  }
   void main() {
-    vec2 uv = vUv;
-    float cell = texture2D(uShards, uv).r;
-    float h = dot(uv, vec2(0.9, 0.55)) * 1.6 + uView.x * 1.1 + uView.y * 0.8 + uPointer.x * 0.5 + uTime * 0.02;
-    vec3 diff = abs(pastel(h) - vec3(cell));
-    vec3 foil = 1.0 - (1.0 - diff) * (1.0 - 0.353);
     vec2 ar = vec2(1.0, 0.604);
-    float spot = smoothstep(0.5, 0.0, distance(uv * ar, uPointer * ar));
-    float x = uv.x + uv.y * 0.35 - (uFlash * 1.9 - 0.4);
-    float sweep = exp(-x * x * 22.0) * step(0.001, uFlash) * (1.0 - uFlash);
-    float a = uHolo * (0.015 + 0.27 * spot) + sweep * 0.5;
-    float glare = pow(spot, 3.0) * uHolo * 0.16 + sweep * 0.35;
-    vec3 col = mix(foil, vec3(1.0), glare / max(a + glare, 0.001));
-    gl_FragColor = vec4(col, clamp(a + glare, 0.0, 1.0));
+    float spot = smoothstep(0.5, 0.0, distance(vUv * ar, uPointer * ar));
+    float x = vUv.x + vUv.y * 0.35 - (uFlash * 1.9 - 0.4);
+    float sweep = exp(-x * x * 22.0) * step(0.001, uFlash) * (1.0 - uFlash) * uGlint;
+    gl_FragColor = vec4(1.0, 0.975, 0.93, clamp(uHolo * 0.055 * spot + sweep * 0.7, 0.0, 1.0));
   }
 `;
 
-const skyFrag = /* glsl */ `
-  uniform float uDay;
-  uniform float uAlpha;
+// Soft shadow of a rounded card: a tight contact shadow plus a wide ambient one.
+const shadowFrag = /* glsl */ `
+  uniform float uA;
   varying vec2 vUv;
+  float box(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+  }
   void main() {
-    vec3 nightTop = vec3(0.012, 0.027, 0.075);
-    vec3 nightBot = vec3(0.04, 0.10, 0.24);
-    vec3 dawn = vec3(0.98, 0.72, 0.55);
-    vec3 dayTop = vec3(0.27, 0.55, 0.86);
-    vec3 dayBot = vec3(0.62, 0.80, 0.94);
-    float y = vUv.y;
-    vec3 c = mix(mix(nightBot, nightTop, y), mix(dayBot, dayTop, y), smoothstep(0.0, 1.0, uDay));
-    // a warm band of dawn passes through mid-dive
-    c += dawn * 0.22 * sin(3.14159 * clamp(uDay, 0.0, 1.0)) * smoothstep(0.75, 0.0, abs(y - 0.35));
-    gl_FragColor = vec4(c, uAlpha);
+    vec2 p = (vUv - 0.5) * vec2(2.0, 1.7);
+    float near = 1.0 - smoothstep(-0.09, 0.11, box(p - vec2(0.0, 0.045), vec2(0.5, 0.302), 0.05));
+    float wide = 1.0 - smoothstep(-0.26, 0.34, box(p + vec2(0.0, 0.1), vec2(0.44, 0.26), 0.12));
+    float a = 1.0 - (1.0 - near * 0.34) * (1.0 - wide * 0.42);
+    gl_FragColor = vec4(0.02, 0.09, 0.24, a * uA);
   }
 `;
 
@@ -101,26 +78,27 @@ const ringFrag = /* glsl */ `
   uniform float uP;
   varying vec2 vUv;
   void main() {
-    vec2 p = (vUv - 0.5) * vec2(1.0, 0.75);
-    float d = length(p);
-    float r = 0.06 + uP * 0.46;
-    float ring = exp(-pow((d - r) * (34.0 - uP * 18.0), 2.0));
-    float fill = smoothstep(r, 0.0, d) * 0.18;
-    float a = (ring + fill) * pow(1.0 - uP, 1.6) * step(0.0001, uP);
-    gl_FragColor = vec4(vec3(0.86, 0.94, 1.0), a);
+    vec2 p = (vUv - 0.5) * vec2(1.0, 0.72);
+    float a = atan(p.y, p.x);
+    float wob = 0.005 * sin(a * 3.0 + 1.3) + 0.004 * sin(a * 5.0 - uP * 3.0);
+    float d = length(p) + wob;
+    float r = 0.1 + uP * 0.36;
+    float k = (d - r) * (26.0 - uP * 15.0);
+    gl_FragColor = vec4(vec3(1.0), exp(-k * k) * 0.75 * pow(1.0 - uP, 1.5));
   }
 `;
 
+// Sun catching the card: core, bloom and a long anamorphic streak.
 const flareFrag = /* glsl */ `
   uniform float uI;
   varying vec2 vUv;
   void main() {
     vec2 p = vUv - 0.5;
-    float core = exp(-dot(p, p) * 260.0);
-    float glow = exp(-dot(p, p) * 26.0) * 0.45;
-    float streak = exp(-p.y * p.y * 9000.0) * exp(-abs(p.x) * 4.5) * 0.9;
-    vec3 c = vec3(0.85, 0.93, 1.0) * (glow + streak) + vec3(1.0) * core;
-    gl_FragColor = vec4(c * uI, 1.0);
+    float d = dot(p, p);
+    float a = exp(-d * 5200.0) * 2.2 + exp(-d * 260.0) * 0.38 + exp(-d * 26.0) * 0.2;
+    a += exp(-p.y * p.y * 90000.0) * exp(-abs(p.x) * 9.0) * 0.9;
+    a *= smoothstep(0.5, 0.3, length(p));
+    gl_FragColor = vec4(1.0, 0.985, 0.94, 1.0 - exp(-a * uI * 1.5));
   }
 `;
 
@@ -168,28 +146,6 @@ const particleFrag = /* glsl */ `
   }
 `;
 
-// Speed lines: vertical streaks in camera space that rush upward as the camera dives.
-const streakVert = /* glsl */ `
-  attribute float aEnd;
-  attribute float aSeed;
-  uniform float uTravel;
-  uniform float uLen;
-  varying float vA;
-  void main() {
-    vec3 p = position;
-    float range = 14.0;
-    p.y = mod(p.y + uTravel * (0.7 + aSeed * 0.6), range) - range * 0.5;
-    p.y -= aEnd * uLen * (0.6 + aSeed);
-    vA = 1.0 - aEnd;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  }
-`;
-const streakFrag = /* glsl */ `
-  uniform float uOpacity;
-  varying float vA;
-  void main() { gl_FragColor = vec4(0.9, 0.96, 1.0, vA * uOpacity); }
-`;
-
 function roundedRect(w: number, h: number, r: number) {
   const s = new THREE.Shape();
   const x = -w / 2;
@@ -215,8 +171,8 @@ function faceGeometry(shape: THREE.Shape) {
   return g;
 }
 
-/** Soft cumulus puff, painted once and reused by the cloud sprites. */
-function cloudTexture(seed: number) {
+/** Soft puff of haze, painted once and reused by the sprites the card flies through. */
+function hazeTexture(seed: number) {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const ctx = c.getContext("2d")!;
@@ -254,11 +210,36 @@ function cloudTexture(seed: number) {
 
 const damp = (a: number, b: number, l: number, dt: number) => a + (b - a) * (1 - Math.exp(-l * dt));
 
-type Cloud = { sprite: THREE.Sprite; base: THREE.Vector3 };
+/** Reads artwork one step sharper than the default filter, which blurs text a little when scaled down. */
+function crisp<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <map_fragment>",
+      THREE.ShaderChunk.map_fragment.replace("vMapUv )", "vMapUv, -0.85 )"),
+    );
+  };
+  m.customProgramCacheKey = () => "crisp";
+  return m;
+}
+
+type LiveButton = {
+  art: CardButton;
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  home: THREE.Vector3;
+  on: boolean;
+  down: boolean;
+  hover: number;
+  idle: number;
+  lift: number;
+  origin: { x: number; y: number };
+  pull: { x: number; y: number };
+};
+export type Side = "front" | "back";
 
 export class CardStage {
   readonly s: StageState = {
-    toSlot: 1,
     cardRelY: 0,
     cardZ: 0,
     rotX: 0,
@@ -266,22 +247,14 @@ export class CardStage {
     rotZ: 0,
     holo: 0.12,
     flash: 0,
-    camY: 0,
-    lookY: 0,
-    camZ: 0,
-    roll: 0,
-    shake: 0,
-    fovKick: 0,
-    day: 1,
-    bg: 0,
-    clouds: 0,
-    speed: 0,
-    puff: 0,
-    ring: 0,
-    flare: 0,
-    particles: 1,
-    halo: 1,
     scroll: 0,
+    cardX: 0,
+    spin: 0,
+    light: 1,
+    fly: 1,
+    flare: 0,
+    ring: 0,
+    shadow: 1,
   };
 
   private renderer: THREE.WebGLRenderer;
@@ -291,15 +264,19 @@ export class CardStage {
   private tilt = new THREE.Group();
   private flipper = new THREE.Group();
   private halo: THREE.Mesh;
+  private shadow: THREE.Mesh;
   private ring: THREE.Mesh;
   private flare: THREE.Mesh;
-  private sky: THREE.Mesh;
-  private streaks: THREE.LineSegments;
+  private haze: { sprite: THREE.Sprite; z: number; peak: number }[] = [];
+  private buttons: Record<Side, LiveButton>;
+  private wait = 2.4; // seconds until the visible button next invites a click
+  private faces: THREE.ShaderMaterial[] = [];
   private particles: THREE.Points;
-  private clouds: Cloud[] = [];
-  private foils: THREE.ShaderMaterial[] = [];
+  private sheens: THREE.ShaderMaterial[] = [];
+  private textures: THREE.Texture[] = [];
+  private disposed = false;
   private disposables: { dispose: () => void }[] = [];
-  private clock = new THREE.Clock();
+  private last = 0;
   private size = { w: 1, h: 1 };
   private slot = { x: 0, y: 0, w: 300 };
   private pointer = { x: 0, y: 0 };
@@ -310,10 +287,13 @@ export class CardStage {
   private flip = { angle: 0, target: 0, vel: 0 };
   private par = { x: 0, y: 0 };
   private running = false;
+  private repaint = false;
+  private glint = 1; // strength of the light sweep
+  private scrollNow = 0;
   private reduced: boolean;
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, art: CardArt, shards: HTMLImageElement, opts: { reduced: boolean }) {
+  constructor(canvas: HTMLCanvasElement, art: CardArt, opts: { reduced: boolean }) {
     this.reduced = opts.reduced;
     const mobile = window.innerWidth < 768;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -321,12 +301,12 @@ export class CardStage {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.setClearColor(0x000000, 0);
+    renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // error checks force blocking compiles
     this.renderer = renderer;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const env = pmrem.fromScene(room, 0.04).texture;
-    this.scene.environment = env;
     room.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -349,11 +329,13 @@ export class CardStage {
       t.anisotropy = aniso;
       t.needsUpdate = true;
       this.disposables.push(t);
+      this.textures.push(t);
       return t;
     };
-    const frontTex = tex(art.front);
-    const backTex = tex(art.back);
-    const shardsTex = tex(shards, false);
+    // the face shaders write colours as displayed, so their artwork is read untouched
+    const frontTex = tex(art.front, false);
+    const backTex = tex(art.back, false);
+    const portraitTex = tex(art.portrait.image, false);
 
     // ---------------------------------------------------------------- the card
     const shape = roundedRect(1, ASPECT, RADIUS);
@@ -363,30 +345,29 @@ export class CardStage {
     this.disposables.push(body, faceGeo);
 
     const rim = new THREE.MeshPhysicalMaterial({
-      color: 0xf4f7fb,
+      color: 0xffd9b0,
       metalness: 0.85,
       roughness: 0.24,
       iridescence: 1,
       iridescenceIOR: 1.7,
-      iridescenceThicknessRange: [160, 560],
+      iridescenceThicknessMinimum: 160,
+      iridescenceThicknessMaximum: 560,
+      envMap: env,
       envMapIntensity: 1.25,
     });
     const hidden = new THREE.MeshBasicMaterial({ visible: false });
-    // faces: the artwork at its true colour, plus a soft clearcoat sheen
-    const faceMat = (map: THREE.Texture) =>
-      new THREE.MeshPhysicalMaterial({
-        color: 0x000000,
-        emissiveMap: map,
-        emissive: 0xffffff,
-        emissiveIntensity: 1,
-        roughness: 0.6,
-        specularIntensity: 0.15,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.24,
-        envMapIntensity: 0.16,
+    const face = (fragmentShader: string, uniforms: Record<string, { value: unknown }>) => {
+      const m = new THREE.ShaderMaterial({
+        vertexShader: vert,
+        fragmentShader,
+        uniforms: { uTilt: { value: new THREE.Vector2() }, uPointer: { value: new THREE.Vector2(0.5, 0.5) }, uLight: { value: 1 }, ...uniforms },
       });
-    const frontMat = faceMat(frontTex);
-    const backMat = faceMat(backTex);
+      this.faces.push(m);
+      return m;
+    };
+    const { x, y, w, h } = art.portrait.box;
+    const frontMat = face(frontFrag, { uMap: { value: frontTex }, uPortrait: { value: portraitTex }, uBox: { value: new THREE.Vector4(x, y, w, h) } });
+    const backMat = face(backFrag, { uMap: { value: backTex } });
     const z = DEPTH / 2;
     const front = new THREE.Mesh(faceGeo, frontMat);
     front.position.z = z + 0.0004;
@@ -394,35 +375,60 @@ export class CardStage {
     back.rotation.y = Math.PI;
     back.position.z = -z - 0.0004;
 
-    const foil = () => {
+    const sheen = () => {
       const m = new THREE.ShaderMaterial({
         vertexShader: vert,
-        fragmentShader: foilFrag,
+        fragmentShader: sheenFrag,
         transparent: true,
         depthWrite: false,
         uniforms: {
-          uShards: { value: shardsTex },
           uPointer: { value: new THREE.Vector2(0.5, 0.5) },
-          uView: { value: new THREE.Vector2() },
           uHolo: { value: 0 },
           uFlash: { value: 0 },
-          uTime: { value: 0 },
+          uGlint: { value: 1 },
         },
       });
-      this.foils.push(m);
+      this.sheens.push(m);
       return m;
     };
-    const frontFoil = new THREE.Mesh(faceGeo, foil());
-    frontFoil.position.z = z + 0.0012;
-    const backFoil = new THREE.Mesh(faceGeo, foil());
-    backFoil.rotation.y = Math.PI;
-    backFoil.position.z = -z - 0.0012;
+    const frontSheen = new THREE.Mesh(faceGeo, sheen());
+    frontSheen.position.z = z + 0.0012;
+    const backSheen = new THREE.Mesh(faceGeo, sheen());
+    backSheen.rotation.y = Math.PI;
+    backSheen.position.z = -z - 0.0012;
 
-    this.flipper.add(new THREE.Mesh(body, [hidden, rim]), front, back, frontFoil, backFoil);
+    this.flipper.add(new THREE.Mesh(body, [hidden, rim]), front, back, frontSheen, backSheen);
+    frontSheen.renderOrder = backSheen.renderOrder = 1;
+
+    // the buttons float just above each face as their own surfaces, so they can lift off it
+    const button = (btn: CardButton, side: Side): LiveButton => {
+      const { w, h } = btn.px;
+      const m = h * BUTTON_BLEED;
+      const cv = document.createElement("canvas");
+      cv.width = Math.round((w + m * 2) * 1.25);
+      cv.height = Math.round((h + m * 2) * 1.25);
+      paintButton(cv, btn, { hover: 0, idle: 0, ox: 0.5, oy: 0.5 });
+      const t = tex(cv) as THREE.CanvasTexture;
+      const perPx = btn.rect.w / w; // texture pixels → card widths
+      const geo = new THREE.PlaneGeometry((w + m * 2) * perPx, (h + m * 2) * perPx);
+      const mat = crisp(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+      const mesh = new THREE.Mesh(geo, mat);
+      const home = new THREE.Vector3(btn.rect.x + btn.rect.w / 2 - 0.5, (0.5 - btn.rect.y - btn.rect.h / 2) * ASPECT, z + 0.002);
+      mesh.position.copy(home);
+      mesh.renderOrder = 2;
+      const holder = new THREE.Group();
+      if (side === "back") holder.rotation.y = Math.PI;
+      holder.add(mesh);
+      this.flipper.add(holder);
+      this.disposables.push(geo, mat);
+      return { art: btn, canvas: cv, tex: t, mesh, home, on: false, down: false, hover: 0, idle: 0, lift: 0, origin: { x: 0.5, y: 0.5 }, pull: { x: 0, y: 0 } };
+    };
+    this.buttons = { front: button(art.frontButton, "front"), back: button(art.backButton, "back") };
+
     this.tilt.add(this.flipper);
     this.root.add(this.tilt);
     this.scene.add(this.root);
-    this.disposables.push(rim, hidden, frontMat, backMat, ...this.foils);
+    this.disposables.push(rim, hidden, frontMat, backMat, ...this.sheens);
 
     const plane = (w: number, h: number, frag: string, uniforms: Record<string, { value: unknown }>, additive = false) => {
       const g = new THREE.PlaneGeometry(w, h);
@@ -438,78 +444,49 @@ export class CardStage {
       return new THREE.Mesh(g, m);
     };
 
-    // halo + landing shockwave travel with the card
+    // soft halo travels with the card
     this.halo = plane(2.6, 2.2, haloFrag, { uColor: { value: new THREE.Color(0xffffff) }, uIntensity: { value: 0.5 } });
     this.halo.position.z = -0.6;
-    this.ring = plane(5, 3.75, ringFrag, { uP: { value: 0 } }, true);
-    this.ring.position.z = -0.05;
-    this.root.add(this.halo, this.ring);
-
-    // anamorphic flare that tracks the card (billboarded each frame)
-    this.flare = plane(9, 9, flareFrag, { uI: { value: 0 } }, true);
+    this.halo.renderOrder = -3;
+    this.shadow = plane(2, 1.7, shadowFrag, { uA: { value: 1 } });
+    this.shadow.position.z = -0.3;
+    this.shadow.renderOrder = -2;
+    this.ring = plane(4.6, 3.3, ringFrag, { uP: { value: 0 } });
+    this.ring.position.z = -0.12;
+    this.ring.renderOrder = -1;
+    this.root.add(this.halo, this.shadow, this.ring);
+    this.flare = plane(15, 15, flareFrag, { uI: { value: 0 } });
+    (this.flare.material as THREE.Material).depthTest = false; // light spills over the card instead of being cut by it
     this.flare.renderOrder = 10;
     this.scene.add(this.flare);
 
-    // 3D sky glued to the camera; fades out to hand over to the page's own sky
-    this.sky = plane(400, 260, skyFrag, { uDay: { value: 1 }, uAlpha: { value: 0 } });
-    this.sky.position.z = -300;
-    this.sky.renderOrder = -10;
-    this.camera.add(this.sky);
-
-    // ---------------------------------------------------------------- clouds along the dive
-    const cloudTex = [cloudTexture(11), cloudTexture(4049), cloudTexture(90127)];
-    this.disposables.push(...cloudTex);
     let r = 21;
     const rand = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-    const nClouds = mobile ? 38 : 64;
-    for (let i = 0; i < nClouds; i++) {
-      const y = -10 + rand() * (SKY_TOP + 6);
-      let x = (rand() - 0.5) * 34;
-      const zz = -40 + rand() * 46;
-      // keep a corridor down the middle clear so the card is never lost behind a cloud
-      if (Math.abs(x) < 6.5 && zz > -16) x += x < 0 ? -8 : 8;
-      const mat = new THREE.SpriteMaterial({ map: cloudTex[i % 3], transparent: true, depthWrite: false, opacity: 0 });
-      const sp = new THREE.Sprite(mat);
-      const size = 7 + rand() * 14;
-      sp.scale.set(size * 1.6, size, 1);
-      sp.position.set(x, y, zz);
-      this.scene.add(sp);
-      this.clouds.push({ sprite: sp, base: sp.position.clone() });
-      this.disposables.push(mat);
+
+    // ---------------------------------------------------------------- the bank of haze the card breaks through
+    if (!opts.reduced) {
+      const puffs = [hazeTexture(11), hazeTexture(4049), hazeTexture(90127)];
+      this.disposables.push(...puffs);
+      this.textures.push(...puffs);
+      const n = mobile ? 11 : 18;
+      for (let i = 0; i < n; i++) {
+        const mat = new THREE.SpriteMaterial({ map: puffs[i % 3], transparent: true, depthWrite: false, opacity: 0, color: 0x3d62b8 });
+        const sprite = new THREE.Sprite(mat);
+        const zz = 4 - (i / n) * FLIGHT;
+        // a loose spiral around the flight path, a few of them right across it
+        const ang = i * 2.4;
+        const rad = (i % 6 === 5 ? 0.9 : 2.8 + rand() * 3.4) * (mobile ? 0.55 : 1);
+        const size = 4.5 + rand() * 5;
+        sprite.scale.set(size * 1.7, size, 1);
+        sprite.position.set(Math.cos(ang) * rad * 1.5, Math.sin(ang) * rad * 0.8 - 0.4, zz);
+        sprite.renderOrder = i % 4 === 0 ? 6 : -4; // some pass in front of the card
+        this.scene.add(sprite);
+        this.haze.push({ sprite, z: zz, peak: ((mobile ? 0.34 : 0.42) + rand() * 0.34) * 0.5 });
+        this.disposables.push(mat);
+      }
     }
 
-    // ---------------------------------------------------------------- speed streaks (camera space)
-    const nStreaks = 150;
-    const sp = new Float32Array(nStreaks * 6);
-    const sEnd = new Float32Array(nStreaks * 2);
-    const sSeed = new Float32Array(nStreaks * 2);
-    for (let i = 0; i < nStreaks; i++) {
-      const x = (rand() - 0.5) * 9;
-      const y = (rand() - 0.5) * 14;
-      const zz = -2 - rand() * 10;
-      sp.set([x, y, zz, x, y, zz], i * 6);
-      sEnd.set([0, 1], i * 2);
-      const sd = rand();
-      sSeed.set([sd, sd], i * 2);
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
-    sg.setAttribute("aEnd", new THREE.BufferAttribute(sEnd, 1));
-    sg.setAttribute("aSeed", new THREE.BufferAttribute(sSeed, 1));
-    const sm = new THREE.ShaderMaterial({
-      vertexShader: streakVert,
-      fragmentShader: streakFrag,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uTravel: { value: 0 }, uLen: { value: 0 }, uOpacity: { value: 0 } },
-    });
-    this.streaks = new THREE.LineSegments(sg, sm);
-    this.streaks.frustumCulled = false;
-    this.camera.add(this.streaks);
-    this.disposables.push(sg, sm);
-
-    // ---------------------------------------------------------------- light motes / stars
+    // ---------------------------------------------------------------- light motes
     const count = mobile ? 180 : 360;
     const pos = new Float32Array(count * 3);
     const scale = new Float32Array(count);
@@ -549,9 +526,16 @@ export class CardStage {
     this.disposables.push(pg, pm);
   }
 
-  warm() {
-    this.renderer.compile(this.scene, this.camera);
-    this.renderer.render(this.scene, this.camera);
+  /** Compiles shaders off the main thread and uploads textures one per task, so nothing hitches on reveal. */
+  async warm() {
+    const rest = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await this.renderer.compileAsync(this.scene, this.camera);
+    for (const t of this.textures) {
+      if (this.disposed) return;
+      this.renderer.initTexture(t);
+      await rest();
+    }
+    if (!this.disposed) this.renderer.render(this.scene, this.camera);
   }
 
   resize(w: number, h: number) {
@@ -559,10 +543,16 @@ export class CardStage {
     this.renderer.setSize(this.size.w, this.size.h, false);
     this.camera.aspect = this.size.w / this.size.h;
     this.camera.updateProjectionMatrix();
+    // resizing clears the canvas: repaint before the browser shows it, so it never blinks
+    if (this.running) this.repaint = true;
   }
 
   setSlot(cx: number, cy: number, w: number) {
     this.slot = { x: cx, y: cy, w };
+    if (this.repaint) {
+      this.repaint = false;
+      this.frame(performance.now());
+    }
   }
 
   setPointer(nx: number, ny: number) {
@@ -573,22 +563,80 @@ export class CardStage {
     this.hover = uv;
   }
 
+  /** Depth at which the card looks `scale` times its resting size. */
+  depthFor(scale: number) {
+    return CAM_Z * (1 - 1 / scale);
+  }
+
+  /** Where the card must sit so that, seen from the camera, it is centred on screen. */
+  centreOffset() {
+    const k = (2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2))) / this.size.h;
+    return { x: -(this.slot.x - this.size.w / 2) * k, y: (this.slot.y - this.size.h / 2) * k };
+  }
+
+  /** How many times its resting size the card may reach, given how much of the screen width it may fill. */
+  zoomLimit(max: number, fill: number) {
+    return Math.max(1.1, Math.min(max, (this.size.w * fill) / this.slot.w));
+  }
+
+  /** Pointer state over a button; `at` is the cursor's place on it (0..1). */
+  setButton(side: Side, state: { on?: boolean; down?: boolean; at?: { x: number; y: number } }) {
+    const b = this.buttons[side];
+    if (state.on && !b.on && state.at) b.origin = state.at; // ink spreads from where the cursor came in
+    if (state.on === false && b.on && state.at) b.origin = state.at; // and drains to where it left
+    if (state.on !== undefined) b.on = state.on;
+    if (state.down !== undefined) b.down = state.down;
+    b.pull = b.on && state.at ? { x: state.at.x - 0.5, y: state.at.y - 0.5 } : { x: 0, y: 0 };
+  }
+
+  private updateButtons(dt: number, resting: boolean) {
+    const side: Side = Math.round(this.flip.target / Math.PI) % 2 ? "back" : "front";
+    if (resting && !this.reduced) {
+      this.wait -= dt;
+      if (this.wait <= 0) {
+        this.wait = 6.5;
+        if (!this.buttons[side].on) this.buttons[side].idle = 0.0001;
+      }
+    }
+    for (const b of Object.values(this.buttons)) {
+      const before = b.hover + b.idle * 10;
+      b.hover = this.reduced ? Number(b.on) : Math.min(1, Math.max(0, b.hover + (b.on ? dt / 0.62 : -dt / 0.5)));
+      if (b.idle > 0) b.idle = b.idle + dt / 1.25 >= 1 ? 0 : b.idle + dt / 1.25;
+      if (b.hover + b.idle * 10 !== before) {
+        paintButton(b.canvas, b.art, { hover: b.hover, idle: b.on ? 0 : b.idle, ox: b.origin.x, oy: b.origin.y });
+        b.tex.needsUpdate = true;
+      }
+      b.lift = damp(b.lift, b.on ? (b.down ? 0.25 : 1) : 0, b.down ? 22 : 9, dt);
+      const p = b.mesh.position;
+      const w = b.art.rect.w;
+      p.x = damp(p.x, b.home.x + b.pull.x * w * 0.09, 10, dt);
+      p.y = damp(p.y, b.home.y - b.pull.y * w * 0.05, 10, dt);
+      p.z = b.home.z + b.lift * 0.045;
+      b.mesh.scale.setScalar(1 + b.lift * 0.035);
+      b.mesh.material.color.setScalar(this.s.light);
+    }
+  }
+
   toggleFlip() {
     this.flip.target += Math.PI;
+    this.wait = 1.6; // the newly shown button says hello
+    this.glint = 1;
     if (this.reduced) this.flip.angle = this.flip.target;
     this.s.flash = 0.001;
     return Math.round(this.flip.target / Math.PI) % 2 === 1;
   }
 
-  burst() {
+  /** One faint sweep of light across the card. */
+  shine(strength = 0.3) {
+    this.glint = strength;
     this.s.flash = 0.001;
   }
 
   start() {
     if (this.running) return;
     this.running = true;
-    this.clock.getDelta();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.last = performance.now();
+    this.renderer.setAnimationLoop((now) => this.frame(now));
   }
 
   stop() {
@@ -596,8 +644,9 @@ export class CardStage {
     this.renderer.setAnimationLoop(null);
   }
 
-  private frame() {
-    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+  private frame(now: number) {
+    const dt = Math.min(Math.max(0, now - this.last) / 1000, 1 / 20);
+    this.last = now;
     this.time += dt;
     const s = this.s;
     const t = this.time;
@@ -605,31 +654,23 @@ export class CardStage {
     const visibleH = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const k = visibleH / this.size.h;
 
-    // ---- camera: altitude, framing, roll, shake, pointer parallax
+    // ---- camera: pointer parallax
     const cam = this.camera;
     this.par.x = damp(this.par.x, this.pointer.x * 0.35 * calm, 2.5, dt);
     this.par.y = damp(this.par.y, this.pointer.y * 0.25 * calm, 2.5, dt);
-    const sh = s.shake;
-    const shx = sh ? (Math.sin(t * 61) + Math.sin(t * 37) * 0.6) * sh * 0.12 : 0;
-    const shy = sh ? (Math.sin(t * 53 + 1) + Math.sin(t * 29) * 0.6) * sh * 0.12 : 0;
-    cam.position.set(this.par.x + shx, s.camY + this.par.y + shy, CAM_Z + s.camZ);
-    cam.lookAt(0, s.camY + s.lookY, 0);
-    cam.rotation.z += s.roll;
-    const fov = FOV + s.fovKick;
-    if (Math.abs(cam.fov - fov) > 0.001) {
-      cam.fov = fov;
-      cam.updateProjectionMatrix();
-    }
+    cam.position.set(this.par.x, this.par.y, CAM_Z);
+    cam.lookAt(0, 0, 0);
 
-    // ---- card: frame centre → DOM slot, riding along with the camera's altitude
-    const slotX = (this.slot.x - this.size.w / 2) * k;
-    const slotY = -(this.slot.y - this.size.h / 2) * k;
-    const slotW = this.slot.w * k;
-    const centreW = Math.min(slotW * 1.12, this.size.w * k * 0.82);
-    const m = s.toSlot;
-    this.root.position.set(slotX * m, slotY * m + s.camY + s.cardRelY, s.cardZ - s.scroll * 3.2);
-    this.root.scale.setScalar(centreW + (slotW - centreW) * m);
-    this.root.rotation.set(s.rotX + s.scroll * 0.85, s.rotY, s.rotZ);
+    // ---- card: locked to its DOM slot, tipping back into the scene as the page scrolls
+    this.scrollNow = damp(this.scrollNow, s.scroll, 14, dt);
+    const scroll = this.scrollNow;
+    this.root.position.set(
+      (this.slot.x - this.size.w / 2) * k + s.cardX,
+      -(this.slot.y - this.size.h / 2) * k + s.cardRelY,
+      s.cardZ - scroll * 3.2,
+    );
+    this.root.scale.setScalar(this.slot.w * k);
+    this.root.rotation.set(s.rotX + scroll * 0.85, s.rotY, s.rotZ + REST_TILT * (1 - scroll));
 
     // ---- pointer tilt on the card, a gentle gaze off it
     let tx: number, ty: number, ts: number, th: number;
@@ -637,7 +678,7 @@ export class CardStage {
       tx = -(0.5 - this.hover.v) * 0.5;
       ty = (this.hover.u - 0.5) * 0.62;
       ts = 1.035;
-      th = 1;
+      th = this.buttons.front.on || this.buttons.back.on ? 0.3 : 1; // the light steps back for a button
       this.hoverPt.set(this.hover.u, 1 - this.hover.v);
     } else {
       tx = -this.pointer.y * 0.09 * calm;
@@ -656,76 +697,68 @@ export class CardStage {
     const f = this.flip;
     f.vel += (70 * (f.target - f.angle) - 11 * f.vel) * dt;
     f.angle += f.vel * dt;
-    this.flipper.rotation.y = f.angle;
+    this.flipper.rotation.y = f.angle + s.spin;
     this.tilt.rotation.set(tn.x, tn.y, calm * Math.sin(t * 0.6) * 0.008);
     this.tilt.position.set(0, calm * Math.sin(t * 0.9) * 0.012, Math.abs(Math.sin(f.angle)) * 0.14);
     this.tilt.scale.setScalar(tn.s);
 
     if (s.flash > 0) s.flash = s.flash + dt * 1.1 >= 1 ? 0 : s.flash + dt * 1.1;
-    for (const fm of this.foils) {
+    for (const fm of this.sheens) {
       const u = fm.uniforms;
       u.uPointer.value.copy(this.hoverPt);
-      u.uView.value.set(tn.y + f.angle * 0.15 + s.rotY * 0.2, tn.x + s.rotX * 0.2);
       u.uHolo.value = tn.holo;
       u.uFlash.value = s.flash;
-      u.uTime.value = t;
+      u.uGlint.value = this.glint;
     }
 
     // ---- atmosphere
-    const sky = (this.sky.material as THREE.ShaderMaterial).uniforms;
-    sky.uDay.value = s.day;
-    sky.uAlpha.value = s.bg;
-    this.sky.visible = s.bg > 0.001;
-
-    const hm = (this.halo.material as THREE.ShaderMaterial).uniforms;
-    hm.uColor.value.setRGB(0.5 + s.day * 0.5, 0.75 + s.day * 0.25, 1);
-    hm.uIntensity.value = s.halo * 0.42 * (1 - s.scroll);
-    (this.ring.material as THREE.ShaderMaterial).uniforms.uP.value = s.ring;
-    this.ring.visible = s.ring > 0 && s.ring < 1;
-
-    this.root.updateMatrixWorld();
-    this.flare.position.setFromMatrixPosition(this.root.matrixWorld);
-    this.flare.position.z -= 0.45;
-    this.flare.quaternion.copy(cam.quaternion);
-    (this.flare.material as THREE.ShaderMaterial).uniforms.uI.value = s.flare;
-    this.flare.visible = s.flare > 0.002;
-
-    const showClouds = s.clouds > 0.002;
-    const tint = 0.55 + 0.45 * s.day;
-    for (const c of this.clouds) {
-      c.sprite.visible = showClouds;
-      if (!showClouds) continue;
-      const b = c.base;
-      // landing blast throws nearby clouds outward
-      const dx = b.x;
-      const dy = b.y - s.camY;
-      const d = Math.max(2, Math.hypot(dx, dy));
-      const push = (s.puff * 18) / d;
-      c.sprite.position.set(b.x + (dx / d) * push, b.y + (dy / d) * push * 0.6, b.z);
-      // clouds about to hit the lens fade out instead of filling the frame
-      const near = THREE.MathUtils.smoothstep(cam.position.z - b.z, 6, 18);
-      const mat = c.sprite.material;
-      mat.opacity = s.clouds * near * 0.85;
-      mat.color.setRGB(tint, tint * 0.98 + 0.02, Math.min(1, tint + 0.12));
+    (this.halo.material as THREE.ShaderMaterial).uniforms.uIntensity.value = 0.4 * (1 - s.shadow) * (1 - scroll); // lights the flight, gone at rest so it never hazes the headline
+    // lifts and softens as the card turns edge-on or leaves with the scroll
+    const facing = 0.35 + 0.65 * Math.abs(Math.cos(f.angle + s.spin));
+    (this.shadow.material as THREE.ShaderMaterial).uniforms.uA.value = s.shadow * facing * (1 - scroll);
+    this.shadow.position.x = -tn.y * 0.22;
+    this.shadow.position.y = -0.03 + tn.x * 0.16;
+    for (const m of this.faces) {
+      m.uniforms.uLight.value = s.light;
+      m.uniforms.uPointer.value.copy(this.hoverPt);
+      // the sheets also part as the card swings through its entrance
+      m.uniforms.uTilt.value.set(tn.y + s.rotY + this.par.x * 0.08, tn.x + s.rotX - this.par.y * 0.08);
     }
 
-    const st = (this.streaks.material as THREE.ShaderMaterial).uniforms;
-    st.uTravel.value = -s.camY * 1.6;
-    st.uLen.value = s.speed * 3.2;
-    st.uOpacity.value = Math.min(1, s.speed) * 0.55;
-    this.streaks.visible = s.speed > 0.01;
+    this.ring.visible = s.ring > 0 && s.ring < 1;
+    (this.ring.material as THREE.ShaderMaterial).uniforms.uP.value = s.ring;
+
+    this.flare.visible = s.flare > 0.004;
+    if (this.flare.visible) {
+      // sits on the card's upper right corner, where the page's sun is
+      this.flare.position.set(0.36, 0.24, 0.05).applyMatrix4(this.root.matrixWorld);
+      this.flare.quaternion.copy(cam.quaternion);
+      (this.flare.material as THREE.ShaderMaterial).uniforms.uI.value = s.flare;
+    }
+
+    this.updateButtons(dt, s.fly >= 1 && s.shadow >= 1 && scroll < 0.2);
+
+    const flying = s.fly < 1;
+    for (const c of this.haze) {
+      c.sprite.visible = flying;
+      if (!flying) continue;
+      const zNow = c.z + s.fly * FLIGHT;
+      c.sprite.position.z = zNow;
+      const gap = CAM_Z - zNow;
+      c.sprite.material.opacity =
+        c.peak * THREE.MathUtils.smoothstep(gap, 1.5, 9) * (1 - THREE.MathUtils.smoothstep(gap, 30, 46)) * Math.min(1, (1 - s.fly) * 5);
+    }
 
     const pu = (this.particles.material as THREE.ShaderMaterial).uniforms;
     pu.uTime.value = calm * t;
-    pu.uBaseY.value = s.camY;
-    pu.uOpacity.value = s.particles * (0.5 + (1 - s.day) * 0.6);
+    pu.uOpacity.value = 0.5;
 
     this.renderer.render(this.scene, cam);
   }
 
   dispose() {
+    this.disposed = true;
     this.stop();
-    for (const c of this.clouds) this.scene.remove(c.sprite);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
