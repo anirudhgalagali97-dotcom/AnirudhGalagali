@@ -529,7 +529,9 @@ export class CardStage {
   /** Compiles shaders off the main thread and uploads textures one per task, so nothing hitches on reveal. */
   async warm() {
     const rest = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-    await this.renderer.compileAsync(this.scene, this.camera);
+    // a dropped WebGL context never reports its shaders as ready, so don't wait on it for ever
+    await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise((r) => setTimeout(r, 6000))]);
+    if (this.renderer.getContext().isContextLost()) throw new Error("WebGL context lost");
     for (const t of this.textures) {
       if (this.disposed) return;
       this.renderer.initTexture(t);

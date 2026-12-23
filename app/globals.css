@@ -871,6 +871,7 @@ html:has(.proj) { overflow-anchor: none; }
 /* ============================================================ cinematic hero */
 /* poster headline: a quiet lead-in and one big word per line (components/hero/headline.tsx).
    --key is the size of the big word, set by whichever runs out first, width or height */
+.hero { min-height: 480px; }
 .hero-frame { --card-w: min(85vw, 46svh); --key: min(35vw, 17svh); --lead: min(9.4vw, 5.4svh); }
 .hero-title {
   display: flex;
@@ -921,6 +922,16 @@ html:has(.proj) { overflow-anchor: none; }
 }
 @media (min-width: 640px) and (orientation: portrait) {
   .hero-frame { --card-w: min(68vw, 50svh); --key: min(30vw, 17svh); --lead: min(8vw, 5.4svh); }
+}
+/* a phone on its side: the words on the left, the card beside them */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hero { min-height: 300px; }
+  .hero-frame { --card-w: min(45vw, 112svh); --key: min(13vw, 25svh); --lead: min(4vw, 8svh); padding-top: 3.9rem; padding-bottom: 0.8rem; }
+  .hero-stage { display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: center; column-gap: 4vw; }
+  .hero-title { flex-direction: column; align-items: center; gap: 0; }
+  .hero-b { margin-top: 5svh; }
+  .hero-stand { grid-area: 1 / 2 / span 2; margin-block: 0 1.4rem; }
+  .hero .scroll-cue { display: none; } /* no room beside the card */
 }
 .js:not(.reduced) .hero-word { opacity: 0; }
 

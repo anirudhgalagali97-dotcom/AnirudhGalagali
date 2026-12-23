@@ -312,12 +312,12 @@ export default function Hero() {
       <section
         ref={heroRef}
         id="home"
-        className="relative isolate z-[1] h-[100svh] min-h-[640px] overflow-hidden text-white"
+        className="hero relative isolate z-[1] h-[100svh] overflow-hidden text-white"
       >
         <h1 className="sr-only">You bring the idea. I’ll help bring it to life.</h1>
 
         <div className="hero-frame absolute inset-0 mx-auto flex max-w-[1560px] flex-col px-5 pb-5 pt-[5.4rem] sm:px-10 sm:pb-7 sm:pt-[6.4rem]">
-          <div className="flex min-h-0 flex-1 flex-col justify-center">
+          <div className="hero-stage flex min-h-0 flex-1 flex-col justify-center">
             <HeadlineTop />
 
             <div className="hero-stand relative z-[5]">

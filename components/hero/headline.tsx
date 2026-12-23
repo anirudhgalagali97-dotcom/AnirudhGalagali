@@ -182,7 +182,7 @@ export function bringToLife(hero: HTMLElement, scope: gsap.Context) {
 
   const drop = () => {
     // on tall screens the lead-in sits right above the dot, so it hops lower
-    const room = innerWidth < innerHeight || innerWidth < 640 ? 0.4 : 1;
+    const room = innerWidth < innerHeight || innerWidth < 640 || innerHeight <= 520 ? 0.4 : 1;
     // measured now, once both words have settled
     const from = seed.getBoundingClientRect();
     const to = dot.getBoundingClientRect();

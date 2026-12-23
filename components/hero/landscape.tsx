@@ -10,15 +10,13 @@
  * Without WebGL 2 (or float targets) the CSS gradient behind the canvas remains.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { whenHeroReady } from "@/components/experience/lifecycle";
 
 const HALF_W = 13; // the map spans x -13 to 13
 const Z0 = -16; // and z -16 (far) to 6 (near)
 const Z1 = 6;
-const COLS = 380;
-const ROWS = 320;
 const IMPACT = 1.95; // seconds from the hero's start to the card landing (hero.tsx)
 
 const MAP_VERT = `#version 300 es
@@ -51,7 +49,7 @@ void main(){
 
 const COMMON = `
 const float H = 2.1; // height of the finished model
-uniform sampler2D uMap;
+uniform highp sampler2D uMap; // phones read textures at low precision unless told otherwise
 uniform float uBuild;
 vec2 uvOf(vec2 p){ return vec2((p.x + ${HALF_W}.) / ${HALF_W * 2}., (p.y - (${Z0}.)) / ${Z1 - Z0}.); }
 float heightAt(vec2 p, float lod){ vec4 m = textureLod(uMap, uvOf(p), lod); return m.r + m.a; }
@@ -209,11 +207,30 @@ export function Landscape({ className, paused = false }: { className?: string; p
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pausedRef = useRef(paused);
   const wakeRef = useRef<() => void>(() => {});
+  const builtRef = useRef(false);
+  const [life, setLife] = useState(0); // one more each time the browser hands back a lost WebGL context
 
   useEffect(() => {
     pausedRef.current = paused;
     if (!paused) wakeRef.current();
   }, [paused]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // phones drop WebGL when memory runs short or the app is switched: show the gradient, then rebuild
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      canvas.style.opacity = "0";
+    };
+    const onRestored = () => setLife((n) => n + 1);
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -254,7 +271,10 @@ export function Landscape({ className, paused = false }: { className?: string; p
     gl.deleteBuffer(tri);
     gl.deleteProgram(mapper);
 
-    // ------------------------------------------------ the grid
+    // ------------------------------------------------ the grid, lighter on phones
+    const phone = Math.min(screen.width, screen.height) < 768;
+    const COLS = phone ? 230 : 380;
+    const ROWS = phone ? 220 : 320;
     const pts = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
     const idx = new Uint32Array(COLS * ROWS * 6);
     for (let j = 0, k = 0; j <= ROWS; j++)
@@ -284,13 +304,18 @@ export function Landscape({ className, paused = false }: { className?: string; p
     const loc = { cam: at("uCam"), res: at("uRes"), lamp: at("uLamp"), time: at("uTime"), build: at("uBuild") };
 
     // ------------------------------------------------ state
-    const s = { build: reduced ? 1 : 0, tip: reduced ? 1 : 0 };
+    const done = reduced || builtRef.current ? 1 : 0;
+    const s = { build: done, tip: done };
     const aim = { x: 0.25, y: 0.1, on: 0 };
     const now = { x: 0.25, y: 0.1, on: 0 };
     let time = 0;
     let last = performance.now();
     let frame = 0;
     let running = true;
+    // a phone that can't keep up gets fewer pixels, once or twice, rather than a slow page
+    let sharp = 1;
+    let slow = 0;
+    let counted = 0;
 
     const paint = () => {
       const aspect = canvas.width / canvas.height;
@@ -311,7 +336,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
     };
     const resize = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(devicePixelRatio || 1, 1.5) * sharp;
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width === w && canvas.height === h) return;
@@ -324,6 +349,16 @@ export function Landscape({ className, paused = false }: { className?: string; p
       const dt = Math.min(Math.max(0, t - last), 100) / 1000;
       last = t;
       time += dt;
+      if (sharp > 0.6 && s.build === 1) {
+        if (dt > 0.03) slow++;
+        if (++counted === 60) {
+          if (slow > 40) {
+            sharp *= 0.75;
+            resize();
+          }
+          slow = counted = 0;
+        }
+      }
       const k = 1 - Math.exp(-dt * 3.2);
       now.x += (aim.x - now.x) * k;
       now.y += (aim.y - now.y) * k;
@@ -357,13 +392,14 @@ export function Landscape({ className, paused = false }: { className?: string; p
     canvas.style.opacity = "1";
 
     let tl: gsap.core.Timeline | null = null;
-    const stopWait = reduced
+    const stopWait = done
       ? () => {}
       : whenHeroReady(() => {
           tl = gsap
             .timeline()
             .to(s, { tip: 1, duration: 3.1, ease: "power2.inOut" }, IMPACT - 1.3)
-            .to(s, { build: 1, duration: 2.6, ease: "power2.out" }, IMPACT);
+            .to(s, { build: 1, duration: 2.6, ease: "power2.out" }, IMPACT)
+            .add(() => void (builtRef.current = true));
         });
 
     return () => {
@@ -379,7 +415,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
       gl.deleteTexture(tex);
       gl.deleteProgram(program);
     };
-  }, []);
+  }, [life]);
 
   return (
     <div className={className} style={{ background: "linear-gradient(160deg, #0a1238, #12348c 60%, #3a2a5e)" }}>
