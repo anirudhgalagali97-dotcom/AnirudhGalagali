@@ -1,195 +1,167 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { IstClock } from "@/components/site-layout";
-import { CAREER, CAREER_MONTHS, CAREER_YEARS } from "@/lib/career";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { CAREER } from "@/lib/career";
 
-const pct = (months: number) => `${(months / CAREER_MONTHS) * 100}%`;
+const W = 456;
+const H = 420;
 
-/**
- * Lays letters over a heading exactly where the browser set them, once hairline and once in full weight,
- * so a line can gain weight by fading from one to the other: nothing moves and no glyph is redrawn.
- * `done` takes them away and shows the real text.
- */
-function letters(el: HTMLElement) {
-  const box = el.getBoundingClientRect();
-  const node = el.firstChild as Text;
-  const range = document.createRange();
-  const make = (ch: string, r: DOMRect, weight: number) => {
-    const s = document.createElement("span");
-    s.textContent = ch;
-    s.setAttribute("aria-hidden", "true");
-    s.className = "career-letter";
-    Object.assign(s.style, {
-      left: `${r.left - box.left}px`,
-      top: `${r.top - box.top}px`,
-      width: `${r.width}px`,
-      height: `${r.height}px`,
-      lineHeight: `${r.height}px`,
-      fontWeight: String(weight),
-      opacity: "0",
-    });
-    return s;
+/** An arch cut by hand: straight-ish legs, a round top, and a slow wobble that differs per sheet. */
+function arch(rx: number, top: number, seed: number, wobble: number) {
+  const cx = W / 2;
+  const cy = top + rx * 0.98;
+  const pts: [number, number][] = [];
+  const push = (x: number, y: number, t: number) => {
+    const w = wobble * (Math.sin(t * 9 + seed) * 0.6 + Math.sin(t * 17 + seed * 2.3) * 0.4);
+    const a = Math.atan2(y - cy, x - cx);
+    pts.push([x + Math.cos(a) * w, y + Math.sin(a) * w]);
   };
-  const thin: HTMLElement[] = [];
-  const full: HTMLElement[] = [];
-  [...node.data].forEach((ch, i) => {
-    if (ch === " ") return;
-    range.setStart(node, i);
-    range.setEnd(node, i + 1);
-    const r = range.getBoundingClientRect();
-    thin.push(make(ch, r, 150));
-    full.push(make(ch, r, 620));
-  });
-  el.append(...thin, ...full);
-  el.classList.add("is-setting");
-  return {
-    thin,
-    full,
-    done: () => {
-      [...thin, ...full].forEach((c) => c.remove());
-      el.classList.remove("is-setting");
-    },
-  };
+  for (let i = 0; i <= 4; i++) push(cx - rx, H + 40 - ((H + 40 - cy) * i) / 5, i / 5);
+  for (let i = 0; i <= 14; i++) {
+    const a = Math.PI + (Math.PI * i) / 14;
+    push(cx + Math.cos(a) * rx, cy + Math.sin(a) * (cy - top), 1 + i / 7);
+  }
+  for (let i = 1; i <= 5; i++) push(cx + rx, cy + ((H + 40 - cy) * i) / 5, 3 + i / 5);
+  const f = (n: number) => n.toFixed(1);
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [a, b, c, e] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(pts.length - 1, i + 2)]];
+    d += `C${f(b[0] + (c[0] - a[0]) / 6)} ${f(b[1] + (c[1] - a[1]) / 6)} ${f(c[0] - (e[0] - b[0]) / 6)} ${f(c[1] - (e[1] - b[1]) / 6)} ${f(c[0])} ${f(c[1])}`;
+  }
+  return `${d}Z`;
+}
+
+// the hero card's sheets, outermost first
+const SHEETS = [
+  { d: arch(188, 14, 0.4, 6), fill: "#1d45cf" },
+  { d: arch(169, 33, 2.1, 6.5), fill: "#4a2a9e" },
+  { d: arch(151, 52, 4.4, 6.5), fill: "#e4573f" },
+  { d: arch(133, 71, 1.2, 6), fill: "#ff9550" },
+  { d: arch(116, 91, 3.3, 5.5), fill: "#ffd487" },
+];
+
+/** The opening cut through the card, sheet by sheet, with me standing in it. */
+function Cutout() {
+  const id = useId().replace(/[^\w-]/g, "");
+  return (
+    <svg className="career-cutout" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMax meet" role="img" aria-label="Portrait of Anirudh Galagali">
+      <defs>
+        <filter id={`${id}soft`} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+        {SHEETS.map((s, i) => (
+          <clipPath key={i} id={`${id}c${i}`}>
+            <path d={s.d} />
+          </clipPath>
+        ))}
+      </defs>
+      {SHEETS.map((s, i) => (
+        <g key={i} className="career-sheet" style={{ "--i": i } as CSSProperties}>
+          <path d={s.d} fill={s.fill} />
+          {/* the sheet above throws its shadow in from the upper right */}
+          <g clipPath={`url(#${id}c${i})`}>
+            <path d={s.d} fill="none" stroke="#0a0f3c" strokeOpacity={0.5} strokeWidth={13} transform="translate(-3 4)" filter={`url(#${id}soft)`} />
+          </g>
+        </g>
+      ))}
+      <g clipPath={`url(#${id}c0)`}>
+        <image className="career-me" href="/anirudh-portrait.webp" x={24} y={42} width={404} height={378.3} />
+      </g>
+    </svg>
+  );
 }
 
 /**
- * My history on one still page. The rule above each entry is the same five years, 2022 to now, with
- * the time spent there lit, so the rules together read as a timeline.
- * It is set once, in the order it happened: the time is drawn, and the words gain weight along with it.
+ * Who I am on one quiet card: the portrait, the name, and a line for each chapter. Pointing at a line (or
+ * tapping it) opens it; the portrait steps back to make room, so the card never changes size.
  */
 export function Career() {
   const ref = useRef<HTMLElement>(null);
+  const hovering = useRef(false);
+  const [open, setOpen] = useState<number | null>(null);
+  const [seen, setSeen] = useState(false);
+  const id = useId();
 
   useEffect(() => {
-    const root = ref.current;
-    if (!root || document.documentElement.classList.contains("reduced")) return;
-    const entries = [...root.querySelectorAll<HTMLElement>(".career-entry")].reverse(); // oldest first
-    const undo: (() => void)[] = [];
-    const ctx = gsap.context(() => {
-      gsap.set(".career-years span", { opacity: 0 });
-      gsap.set(".career-time", { scaleX: 0 });
-      gsap.set(".career-now", { scale: 0 });
-      gsap.set(".career-rule", { scaleX: 0 });
-      gsap.set(".career-entry h3, .career-line", { opacity: 0 });
-    }, root);
-
-    /** Sets one entry: its time is drawn while the title gains weight and the lines rise. */
-    const set = (tl: gsap.core.Timeline, entry: HTMLElement, at: number) => {
-      const h = entry.querySelector("h3")!;
-      const time = entry.querySelector(".career-time");
-      if (time) tl.to(time, { scaleX: 1, duration: 0.95, ease: "power3.inOut" }, at);
-      tl.add(() => {
-        const l = letters(h);
-        undo.push(l.done);
-        gsap.set(h, { opacity: 1 });
-        ctx.add(() => {
-          const stagger = { amount: 0.42 };
-          gsap
-            .timeline({ onComplete: l.done })
-            .to(l.thin, { opacity: 1, duration: 0.3, ease: "sine.out", stagger }, 0)
-            .to(l.full, { opacity: 1, duration: 0.5, ease: "sine.inOut", stagger }, 0.24)
-            .to(l.thin, { opacity: 0, duration: 0.3, ease: "sine.in", stagger }, 0.5);
-        });
-      }, at + 0.06);
-      tl.fromTo(
-        entry.querySelectorAll(".career-line"),
-        { opacity: 0, y: 12 },
-        { opacity: 1, y: 0, duration: 0.9, ease: "expo.out", stagger: 0.07, clearProps: "transform" },
-        at + 0.26,
-      );
-      if (entry.querySelector(".career-now")) tl.to(".career-now", { scale: 1, duration: 0.6, ease: "back.out(3)" }, at + 0.82);
-    };
-
-    const seen = new Set<Element>();
-    // beside the text it is all in view: one take, in the order it happened. In a single column it is
-    // taller than the screen, so each entry waits until it is reached.
-    const together = matchMedia("(min-width: 1024px)").matches;
+    const el = ref.current;
+    if (!el) return;
     const io = new IntersectionObserver(
-      (hits) =>
-        hits.forEach((e) => {
-          if (!e.isIntersecting || seen.has(e.target)) return;
-          seen.add(e.target);
-          io.unobserve(e.target);
-          document.fonts.ready.then(() =>
-            ctx.add(() => {
-              const tl = gsap.timeline();
-              if (e.target === root) {
-                tl.to(together ? ".career-rule" : ".career-entry:first-child .career-rule", { scaleX: 1, duration: 1, ease: "expo.inOut", stagger: 0.04 }, 0);
-                tl.to(".career-years span", { opacity: 1, duration: 0.5, ease: "sine.out", stagger: 0.07 }, 0.15);
-                if (together) entries.forEach((entry, i) => set(tl, entry, 0.25 + i * 0.34));
-              } else {
-                tl.to(e.target.querySelector(".career-rule"), { scaleX: 1, duration: 0.9, ease: "expo.inOut" }, 0);
-                set(tl, e.target as HTMLElement, 0.1);
-              }
-            }),
-          );
-        }),
-      { rootMargin: together ? "0px 0px -30% 0px" : "0px 0px -14% 0px" },
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        setSeen(true);
+        io.disconnect();
+      },
+      { threshold: 0.3 },
     );
-    io.observe(root);
-    if (!together) entries.forEach((entry) => io.observe(entry));
-    return () => {
-      io.disconnect();
-      ctx.revert();
-      undo.forEach((f) => f());
-    };
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
 
+  // the sheets part a little as the pointer moves over the card
+  const look = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    ref.current.style.setProperty("--px", ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+    ref.current.style.setProperty("--py", ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+  };
+  const leave = () => {
+    hovering.current = false;
+    setOpen(null);
+    ref.current?.style.setProperty("--px", "0");
+    ref.current?.style.setProperty("--py", "0");
+  };
+
   return (
-    <section ref={ref} className="career" aria-label="My history">
+    <section
+      ref={ref}
+      className={`career ${seen ? "is-in" : ""} ${open !== null ? "has-open" : ""}`}
+      aria-label="My history"
+      onPointerMove={look}
+      onPointerLeave={(e) => e.pointerType === "mouse" && leave()}
+    >
+      <div className="career-window">
+        <Cutout />
+      </div>
+
       <header className="career-head">
-        <span className="career-face">
-          <Image src="/anirudh-portrait.webp" alt="Portrait of Anirudh Galagali" width={896} height={839} sizes="96px" />
-        </span>
-        <div>
-          <p className="career-name">Anirudh Galagali</p>
-          <p className="career-open">
-            <span className="live-dot" aria-hidden="true" />
-            Open to new projects
-          </p>
-        </div>
-        <p className="label career-clock">
-          BLR <IstClock />
+        <p className="career-name">Anirudh Galagali</p>
+        <p className="career-open">
+          <span className="live-dot" aria-hidden="true" />
+          Open to new projects
         </p>
       </header>
 
-      <div className="career-years label" aria-hidden="true">
-        {CAREER_YEARS.map((y, i) => (
-          <span key={y} style={{ left: pct(i * 12) }}>
-            {y}
-          </span>
-        ))}
-      </div>
-
-      <ol className="career-list">
-        {CAREER.map((e) => (
-          <li key={e.title} className="career-entry">
-            <span className="career-track" aria-hidden="true">
-              <span className="career-rule" />
-              {e.from !== undefined && e.to !== undefined && (
-                <span className="career-time" style={{ left: pct(e.from), width: pct(e.to - e.from) }} />
-              )}
-              {e.to === CAREER_MONTHS && <span className="career-now" />}
-            </span>
-            <h3>{e.title}</h3>
-            <p className="career-line career-where">
-              <span>{e.place}</span>
-              {e.dates && <time>{e.dates}</time>}
-            </p>
-            <p className="career-line career-text">{e.text}</p>
-            {e.names && (
-              <ul className="career-line career-names">
-                {e.names.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
-            )}
+      <ul className="career-list">
+        {CAREER.map((e, i) => (
+          <li
+            key={e.title}
+            className={`career-entry ${open === i ? "is-open" : ""}`}
+            style={{ "--i": i } as CSSProperties}
+            onPointerEnter={(ev) => {
+              if (ev.pointerType !== "mouse") return;
+              hovering.current = true;
+              setOpen(i);
+            }}
+          >
+            <button
+              type="button"
+              aria-expanded={open === i}
+              aria-controls={`${id}${i}`}
+              onClick={() => setOpen((o) => (o === i && !hovering.current ? null : i))}
+            >
+              <span className="career-title">{e.title}</span>
+              <span className="career-meta">{e.place}</span>
+            </button>
+            <div id={`${id}${i}`} className="career-more" aria-hidden={open !== i}>
+              <div>
+                {e.dates && <p className="career-dates">{e.dates}</p>}
+                <p>{e.text}</p>
+                {e.names && <p className="career-names">{e.names.join("\u00a0· ")}</p>}
+              </div>
+            </div>
           </li>
         ))}
-      </ol>
+      </ul>
     </section>
   );
 }
