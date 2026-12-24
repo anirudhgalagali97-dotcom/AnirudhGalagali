@@ -7,12 +7,15 @@
  * The height map is painted once on the GPU. A grid lifts itself by it, more the nearer it is, and the
  * fragment shader cuts the layers, casts their shadows and draws the lines. When the card lands,
  * `uBuild` runs outward from under it: the plan view tips into perspective and the drawing turns solid.
+ * The whole picture is also a wall: the card presses its shape into it (dent.ts), and the surface around
+ * the card is dragged in with it, lines and all.
  * Without WebGL 2 (or float targets) the CSS gradient behind the canvas remains.
  */
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { whenHeroReady } from "@/components/experience/lifecycle";
+import { dent } from "./dent";
 
 const HALF_W = 13; // the map spans x -13 to 13
 const Z0 = -16; // and z -16 (far) to 6 (near)
@@ -51,11 +54,27 @@ const COMMON = `
 const float H = 2.1; // height of the finished model
 uniform highp sampler2D uMap; // phones read textures at low precision unless told otherwise
 uniform float uBuild;
+uniform vec2 uRes;
+uniform vec4 uCard; // centre and width in pixels, tilt
+uniform vec3 uDent; // hole, sag, shock wave
 vec2 uvOf(vec2 p){ return vec2((p.x + ${HALF_W}.) / ${HALF_W * 2}., (p.y - (${Z0}.)) / ${Z1 - Z0}.); }
 float heightAt(vec2 p, float lod){ vec4 m = textureLod(uMap, uvOf(p), lod); return m.r + m.a; }
 // 0 = still a drawing, 1 = built: solid toward the viewer, and only where the wave has passed
 float front(vec2 p){ return uBuild * 15. - length((p - vec2(0., -.6)) * vec2(.8, 1.)); }
-float solid(vec2 p){ return smoothstep(-3.9, .5, p.y + .35 * sin(p.x * .55 + 1.)) * smoothstep(0., 2.6, front(p)); }`;
+float solid(vec2 p){ return smoothstep(-3.9, .5, p.y + .35 * sin(p.x * .55 + 1.)) * smoothstep(0., 2.6, front(p)); }
+// ---- the dent, on the screen itself; distances in card widths
+float cardAt(vec2 q){ // distance to the card's outline
+  vec2 p = (q - uCard.xy) / uCard.z;
+  float c = cos(uCard.w), s = sin(uCard.w);
+  p = abs(vec2(c * p.x + s * p.y, c * p.y - s * p.x)) - vec2(.5, .302) + .04;
+  return length(max(p, 0.)) + min(max(p.x, p.y), 0.) - .04;
+}
+float sunk(float d){ // 0 on the flat wall, about 1 at the bottom of the hole
+  float hole = 1. - clamp((d - .006) / .030, 0., 1.); // a straight bevel, so its sides read as sides
+  float x = (d - uDent.z * 1.5) * 6.;
+  float wave = uDent.z > 0. && uDent.z < 1. ? exp(-x * x) * pow(1. - uDent.z, 1.5) * .30 : 0.;
+  return uDent.x * hole * .5 + uDent.y * .5 * exp(-max(d, 0.) * 7.) - wave;
+}`;
 
 const VERT = `#version 300 es
 precision highp float;
@@ -67,12 +86,17 @@ void main(){
   vP = a;
   float h = heightAt(a, 0.);
   gl_Position = uCam * vec4(a.x, h * H * solid(a), a.y, 1.);
+  // what sinks also shrinks toward the card, as anything further away does
+  if (gl_Position.w > 0. && uDent.x + uDent.y > .001) {
+    vec2 q = (gl_Position.xy / gl_Position.w * .5 + .5) * uRes;
+    q = uCard.xy + (q - uCard.xy) * (1. - .34 * sunk(cardAt(q)));
+    gl_Position.xy = (q / uRes * 2. - 1.) * gl_Position.w;
+  }
 }`;
 
 const FRAG = `#version 300 es
 precision highp float;
 in vec2 vP; out vec4 o;
-uniform vec2 uRes;
 uniform vec3 uLamp; // world x, z and strength
 uniform float uTime;
 ${COMMON}
@@ -149,6 +173,22 @@ void main(){
   col += vec3(.55, .72, 1.) * exp(-ring * ring * 1.6) * (.10 + .75 * fine) * step(uBuild, .999) * smoothstep(0., .08, uBuild);
   // the near edge falls into shade, so the last line of the headline stays clear
   col *= mix(.62, 1., smoothstep(-.05, .34, uv.y));
+  // ------------------------------------------------ the dent, lit from the upper right like everything else
+  if (uDent.x + uDent.y > .001) {
+    vec2 q = gl_FragCoord.xy;
+    float d = cardAt(q), D = sunk(d), e = max(1., uCard.z * .003);
+    vec2 slope = vec2(sunk(cardAt(q + vec2(e, 0.))) - sunk(cardAt(q - vec2(e, 0.))), sunk(cardAt(q + vec2(0., e))) - sunk(cardAt(q - vec2(0., e)))) * uCard.z / (2. * e);
+    const vec3 key = vec3(.50, .62, .60);
+    float face2 = dot(normalize(vec3(slope * .13, 1.)), key) / key.z; // 1 on the flat wall
+    col *= clamp(face2, .44, 1.7);
+    col += vec3(.30, .44, .80) * max(face2 - 1., 0.) * .60; // the side that faces the light
+    float lip = exp(-pow((d - .038) / .0028, 2.)) * min(uDent.x, 1.);
+    col += vec3(.42, .58, 1.) * lip * (.10 + .34 * smoothstep(.9, 1.5, face2)); // and its worn upper edge
+    col *= 1. - .34 * clamp(D, 0., 1.); // less sky reaches the bottom
+    float inside = (1. - smoothstep(.0, .014, d)) * min(uDent.x, 1.);
+    float under = smoothstep(-.03, .03, cardAt(q + key.xy * uCard.z * .045)); // the rim's own shadow, down into the hole
+    col *= 1. - inside * (.46 + .34 * under);
+  }
   col += (hash(gl_FragCoord.xy * .37 + .2) - .5) / 140.;
   o = vec4(col, 1.);
 }`;
@@ -301,7 +341,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.04, 0.08, 0.2, 1);
     const at = (n: string) => gl.getUniformLocation(program, n);
-    const loc = { cam: at("uCam"), res: at("uRes"), lamp: at("uLamp"), time: at("uTime"), build: at("uBuild") };
+    const loc = { cam: at("uCam"), res: at("uRes"), lamp: at("uLamp"), time: at("uTime"), build: at("uBuild"), card: at("uCard"), dent: at("uDent") };
 
     // ------------------------------------------------ state
     const done = reduced || builtRef.current ? 1 : 0;
@@ -333,6 +373,9 @@ export function Landscape({ className, paused = false }: { className?: string; p
       gl.uniform3f(loc.lamp, eye[0] + d[0] * reach, eye[2] + d[2] * reach, now.on);
       gl.uniform1f(loc.time, time);
       gl.uniform1f(loc.build, s.build);
+      const px = canvas.width / Math.max(1, canvas.clientWidth);
+      gl.uniform4f(loc.card, dent.x * px, canvas.height - dent.y * px, Math.max(1, dent.w * px), dent.tilt);
+      gl.uniform3f(loc.dent, dent.press, dent.sag, dent.wave);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
     };
     const resize = () => {
@@ -389,6 +432,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
     resize();
     paint();
     wake();
+    if (reduced) dent.changed = () => !pausedRef.current && paint();
     canvas.style.opacity = "1";
 
     let tl: gsap.core.Timeline | null = null;
@@ -404,6 +448,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
 
     return () => {
       running = false;
+      dent.changed = null;
       cancelAnimationFrame(frame);
       stopWait();
       tl?.kill();

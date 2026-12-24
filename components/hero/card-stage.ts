@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { backFrag, frontFrag } from "./card-faces";
+import { dent, liftDent } from "./dent";
 import { BUTTON_BLEED, paintButton, type CardArt, type CardButton } from "./card-textures";
 
 const ASPECT = 55 / 91;
@@ -30,7 +31,8 @@ export type StageState = {
   fly: number; // 0 → 1: the bank of haze rushes past the camera
   flare: number;
   ring: number; // the ripple pushed outward by the landing (0 → 1)
-  shadow: number;
+  shadow: number; // the cast shadow
+  dent: number; // 0 or 1: the screen has given way under the card (it springs)
 };
 
 const vert = /* glsl */ `
@@ -47,30 +49,52 @@ const sheenFrag = /* glsl */ `
   uniform float uHolo;
   uniform float uFlash;
   uniform float uGlint;
+  uniform float uRim;
   varying vec2 vUv;
   void main() {
     vec2 ar = vec2(1.0, 0.604);
     float spot = smoothstep(0.5, 0.0, distance(vUv * ar, uPointer * ar));
     float x = vUv.x + vUv.y * 0.35 - (uFlash * 1.9 - 0.4);
     float sweep = exp(-x * x * 22.0) * step(0.001, uFlash) * (1.0 - uFlash) * uGlint;
-    gl_FragColor = vec4(1.0, 0.975, 0.93, clamp(uHolo * 0.055 * spot + sweep * 0.7, 0.0, 1.0));
+    float light = clamp(uHolo * 0.055 * spot + sweep * 0.7, 0.0, 1.0);
+    // sunk into the wall, the card lies in the shadow of the rim along its top and right
+    float inset = min(1.0 - vUv.x, (1.0 - vUv.y) * ar.y);
+    float dark = uRim * (0.5 * smoothstep(0.022, 0.0, inset) + 0.2 * smoothstep(0.075, 0.0, inset));
+    float a = 1.0 - (1.0 - light) * (1.0 - dark);
+    gl_FragColor = vec4(mix(vec3(0.01, 0.02, 0.09), vec3(1.0, 0.975, 0.93), light / max(a, 0.0001)), a);
   }
 `;
 
-// Soft shadow of a rounded card: a tight contact shadow plus a wide ambient one.
+// The ground always sits behind the card, even when an edge swings back through it on a flip.
+const groundVert = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = gl_Position.w * 0.9999;
+  }
+`;
+
+/**
+ * The shadow the card casts while it is in the air: wide, soft and far to the side when the card is high,
+ * tight as it comes down. Once it lands, the dent in the wall (dent.ts, landscape.tsx) carries the depth.
+ */
+const GROUND = { w: 4.8, h: 4 }; // in card widths
 const shadowFrag = /* glsl */ `
   uniform float uA;
+  uniform float uHeight;
   varying vec2 vUv;
   float box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   }
   void main() {
-    vec2 p = (vUv - 0.5) * vec2(2.0, 1.7);
-    float near = 1.0 - smoothstep(-0.09, 0.11, box(p - vec2(0.0, 0.045), vec2(0.5, 0.302), 0.05));
-    float wide = 1.0 - smoothstep(-0.26, 0.34, box(p + vec2(0.0, 0.1), vec2(0.44, 0.26), 0.12));
-    float a = 1.0 - (1.0 - near * 0.34) * (1.0 - wide * 0.42);
-    gl_FragColor = vec4(0.02, 0.09, 0.24, a * uA);
+    vec2 p = (vUv - 0.5) * vec2(${GROUND.w.toFixed(1)}, ${GROUND.h.toFixed(1)});
+    float blur = mix(0.07, 0.34, uHeight);
+    vec2 drop = vec2(-0.02, -0.03) - vec2(0.52, 0.5) * uHeight;
+    float shade = 1.0 - smoothstep(-blur, blur, box(p - drop, vec2(0.5, 0.302) * (1.0 + 0.85 * uHeight), 0.06 + 0.2 * uHeight));
+    float edge = smoothstep(0.5, 0.36, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
+    gl_FragColor = vec4(0.004, 0.012, 0.05, shade * 0.5 * uA * edge);
   }
 `;
 
@@ -255,6 +279,7 @@ export class CardStage {
     flare: 0,
     ring: 0,
     shadow: 1,
+    dent: 1,
   };
 
   private renderer: THREE.WebGLRenderer;
@@ -264,6 +289,9 @@ export class CardStage {
   private tilt = new THREE.Group();
   private flipper = new THREE.Group();
   private halo: THREE.Mesh;
+  private ground = new THREE.Group(); // the screen the card falls on: holds its place while the card flies
+  private press = { at: 0, vel: 0 }; // the hole under the card
+  private sag = { at: 0, vel: 0 }; // the wall around it
   private shadow: THREE.Mesh;
   private ring: THREE.Mesh;
   private flare: THREE.Mesh;
@@ -386,6 +414,7 @@ export class CardStage {
           uHolo: { value: 0 },
           uFlash: { value: 0 },
           uGlint: { value: 1 },
+          uRim: { value: 0 },
         },
       });
       this.sheens.push(m);
@@ -448,13 +477,19 @@ export class CardStage {
     this.halo = plane(2.6, 2.2, haloFrag, { uColor: { value: new THREE.Color(0xffffff) }, uIntensity: { value: 0.5 } });
     this.halo.position.z = -0.6;
     this.halo.renderOrder = -3;
-    this.shadow = plane(2, 1.7, shadowFrag, { uA: { value: 1 } });
-    this.shadow.position.z = -0.3;
+    this.shadow = plane(GROUND.w, GROUND.h, shadowFrag, {
+      uA: { value: 1 },
+      uHeight: { value: 0 },
+    });
+    (this.shadow.material as THREE.ShaderMaterial).vertexShader = groundVert;
+    this.shadow.position.z = -0.12;
     this.shadow.renderOrder = -2;
     this.ring = plane(4.6, 3.3, ringFrag, { uP: { value: 0 } });
     this.ring.position.z = -0.12;
     this.ring.renderOrder = -1;
-    this.root.add(this.halo, this.shadow, this.ring);
+    this.root.add(this.halo);
+    this.ground.add(this.shadow, this.ring);
+    this.scene.add(this.ground);
     this.flare = plane(15, 15, flareFrag, { uI: { value: 0 } });
     (this.flare.material as THREE.Material).depthTest = false; // light spills over the card instead of being cut by it
     this.flare.renderOrder = 10;
@@ -643,6 +678,7 @@ export class CardStage {
 
   stop() {
     this.running = false;
+    liftDent();
     this.renderer.setAnimationLoop(null);
   }
 
@@ -673,6 +709,11 @@ export class CardStage {
     );
     this.root.scale.setScalar(this.slot.w * k);
     this.root.rotation.set(s.rotX + scroll * 0.85, s.rotY, s.rotZ + REST_TILT * (1 - scroll));
+
+    // the ground stays at the slot and only leaves with the scroll
+    this.ground.position.set(this.root.position.x - s.cardX, this.root.position.y - s.cardRelY, -scroll * 3.2);
+    this.ground.scale.copy(this.root.scale);
+    this.ground.rotation.set(scroll * 0.85, 0, REST_TILT * (1 - scroll));
 
     // ---- pointer tilt on the card, a gentle gaze off it
     let tx: number, ty: number, ts: number, th: number;
@@ -715,11 +756,7 @@ export class CardStage {
 
     // ---- atmosphere
     (this.halo.material as THREE.ShaderMaterial).uniforms.uIntensity.value = 0.4 * (1 - s.shadow) * (1 - scroll); // lights the flight, gone at rest so it never hazes the headline
-    // lifts and softens as the card turns edge-on or leaves with the scroll
-    const facing = 0.35 + 0.65 * Math.abs(Math.cos(f.angle + s.spin));
-    (this.shadow.material as THREE.ShaderMaterial).uniforms.uA.value = s.shadow * facing * (1 - scroll);
-    this.shadow.position.x = -tn.y * 0.22;
-    this.shadow.position.y = -0.03 + tn.x * 0.16;
+    this.updateShadow(dt, scroll);
     for (const m of this.faces) {
       m.uniforms.uLight.value = s.light;
       m.uniforms.uPointer.value.copy(this.hoverPt);
@@ -756,6 +793,45 @@ export class CardStage {
     pu.uOpacity.value = 0.5;
 
     this.renderer.render(this.scene, cam);
+  }
+
+  /** The cast shadow follows the card's height; the wall gives way under it, and heals as the page scrolls on. */
+  private updateShadow(dt: number, scroll: number) {
+    const s = this.s;
+    const turn = Math.abs(Math.sin(this.flip.angle)); // a flip picks the card up
+    const hover = (this.tiltNow.s - 1) / 0.035;
+    const spring = (v: { at: number; vel: number }, target: number, pull: number, drag: number) => {
+      if (this.reduced) {
+        v.at = target;
+        return;
+      }
+      // small slices keep the springs steady on slow frames
+      for (let n = 0; n < 4; n++) {
+        v.vel += (pull * (target - v.at) - drag * v.vel) * (dt / 4);
+        v.at += v.vel * (dt / 4);
+      }
+    };
+    spring(this.press, s.dent, 420, 24);
+    spring(this.sag, s.dent * (1 - turn * 0.3 + hover * 0.1), 120, 8); // slower and looser: the wall wobbles
+
+    const u = (this.shadow.material as THREE.ShaderMaterial).uniforms;
+    u.uA.value = s.shadow * (1 - scroll) * (1 - 0.7 * Math.min(1, this.press.at)) * (1 - turn);
+    u.uHeight.value = Math.min(1, Math.max(0, s.cardZ / 5.5));
+
+    // gone as soon as the card lifts: on a flip, a scroll or a hover
+    const rim = Math.min(1, Math.max(0, this.press.at)) * Math.max(0, 1 - turn * 4) * Math.max(0, 1 - scroll * 5) * (1 - 0.6 * Math.min(1, Math.max(0, hover)));
+    for (const m of this.sheens) m.uniforms.uRim.value = rim;
+
+    const stay = 1 - THREE.MathUtils.smoothstep(scroll, 0.02, 0.4);
+    const before = dent.press + dent.sag + dent.y + dent.x + dent.w;
+    dent.x = this.slot.x;
+    dent.y = this.slot.y - window.scrollY;
+    dent.w = this.slot.w;
+    dent.tilt = REST_TILT * (1 - scroll);
+    dent.press = Math.max(0, this.press.at) * stay;
+    dent.sag = Math.max(0, this.sag.at) * stay;
+    dent.wave = s.ring;
+    if (dent.changed && Math.abs(dent.press + dent.sag + dent.y + dent.x + dent.w - before) > 0.001) dent.changed();
   }
 
   dispose() {

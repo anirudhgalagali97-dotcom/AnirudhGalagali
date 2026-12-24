@@ -100,8 +100,8 @@ export default function Hero() {
      * The reveal, in one take:
      *   0.0  far off over the drawing, backlit and tumbling
      *   1.1  close to the lens, time slows, the sun catches its edge
-     *   1.45 it drops back toward its place
-     *   IMPACT it lands: a ripple runs out, the drawing behind turns solid (landscape.tsx), the shadow sets, the headline bursts from behind it
+     *   1.45 it hangs, then falls onto the screen, its shadow closing in under it
+     *   IMPACT it hits: the wall behind it gives way around the card (dent.ts), a ripple runs out, the drawing behind turns solid (landscape.tsx), the headline bursts from behind it
      */
     const FALL = 1.42;
     const IMPACT = 1.98;
@@ -137,7 +137,7 @@ export default function Hero() {
         // out of the distance, tumbling, to the lens
         .fromTo(
           s,
-          { cardZ: -46, cardX: wide ? 9 : 4, cardRelY: 5.5, spin: -TURN * 1.5, rotX: 0.9, rotY: -0.5, rotZ: 0.9, light: 0.42, holo: 0.9, shadow: 0 },
+          { cardZ: -46, cardX: wide ? 9 : 4, cardRelY: 5.5, spin: -TURN * 1.5, rotX: 0.9, rotY: -0.5, rotZ: 0.9, light: 0.42, holo: 0.9, shadow: 0, dent: 0 },
           { cardZ: near, cardX: mid.x, cardRelY: mid.y + 0.05, spin: -0.32, rotX: -0.24, rotY: -0.16, rotZ: -0.17, light: 0.86, holo: 0.55, duration: 1.42, ease: "power3.out" },
           0,
         )
@@ -147,13 +147,15 @@ export default function Hero() {
         .to(s, { light: 1, duration: 0.6, ease: "sine.inOut" }, 1.1)
         .add(() => stage?.shine(0.55), 1.05)
 
-        // the drop
-        .to(s, { cardZ: 0, cardX: 0, cardRelY: 0, rotX: 0, rotY: 0, rotZ: 0, spin: 0, holo: 0.08, duration: 0.86, ease: "power3.inOut" }, FALL)
-        .to(s, { shadow: 1, duration: 0.55, ease: "power2.out" }, FALL + 0.4)
+        // the fall: slow to let go, fastest as it hits, one edge a touch ahead of the other
+        .to(s, { shadow: 1, duration: 0.4, ease: "sine.out" }, FALL - 0.25)
+        .to(s, { cardZ: -0.3, cardX: 0, cardRelY: 0, rotX: 0.13, rotY: 0.05, rotZ: 0.03, spin: 0, holo: 0.08, duration: IMPACT - FALL, ease: "power2.in" }, FALL)
+        .set(s, { dent: 1 }, IMPACT)
         .fromTo(s, { ring: 0.001 }, { ring: 1, duration: 1.15, ease: "power2.out", immediateRender: false }, IMPACT)
-        // it presses into the air and floats back up
-        .to(s, { cardZ: -0.55, rotX: 0.05, duration: 0.22, ease: "sine.out" }, FALL + 0.86)
-        .to(s, { cardZ: 0, rotX: 0, duration: 0.9, ease: "sine.inOut" }, FALL + 1.08);
+        // one small bounce, rocking flat, and it settles into the dent
+        .to(s, { cardZ: 0.55, rotX: -0.07, rotY: -0.025, rotZ: -0.012, duration: 0.24, ease: "power2.out" }, IMPACT)
+        .to(s, { cardZ: -0.12, rotX: 0.025, rotY: 0.01, rotZ: 0.004, duration: 0.26, ease: "power2.in" }, IMPACT + 0.24)
+        .to(s, { cardZ: 0, rotX: 0, rotY: 0, rotZ: 0, duration: 0.5, ease: "sine.out" }, IMPACT + 0.5);
     };
 
     const copyIn = () => {
