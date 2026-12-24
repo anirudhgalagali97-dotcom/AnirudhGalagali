@@ -3,16 +3,19 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import gsap from "gsap";
 import { finishIntro, introStartedAt, revealIntro, whenCardReady } from "@/components/experience/lifecycle";
+import { IntroLines, IntroPaper } from "@/components/experience/intro-paper";
 
 const UNFOLD_MS = 900; // the letters' CSS animation, start to settled
 const MAX_HOLD_MS = 2400; // never wait longer than this for the 3D card
 
 /**
  * Loading screen, about two seconds in three overlapping beats:
- * 1. Unfold: `anirudh galagali.` slides out letter by letter. Pure CSS (see `.intro-go` in
+ * 1. Unfold: sheets of cut paper glide in and frame the screen (intro-paper.tsx) while
+ *    `anirudh galagali.` slides out letter by letter. Pure CSS (see `.intro-go` in
  *    globals.css), so it runs on the compositor and app start-up can't make it stutter.
  * 2. Fold: the surname tucks back behind `anirudh` with the blue dot riding its edge.
- * 3. Hand-off: `anirudh.` glides into the navbar while the veil lifts and the hero begins.
+ * 3. Hand-off: `anirudh.` glides into the navbar while the sheets rush past the viewer, nearest first,
+ *    and the midnight behind them clears to the hero.
  * Beats 2 and 3 wait for the 3D card, so nothing heavy happens while they move.
  */
 export function Intro() {
@@ -57,6 +60,8 @@ export function Intro() {
 
       // the letters have settled: hand them from CSS to GSAP
       gsap.set(chars, { animation: "none", opacity: 1 });
+      const sheets = gsap.utils.toArray<HTMLElement>(".intro__sheet", root).reverse(); // nearest first
+      gsap.set(sheets, { animation: "none", scale: 1 });
 
       // measure once, then move with transforms only
       const fold = surname.getBoundingClientRect().width;
@@ -81,11 +86,12 @@ export function Intro() {
         .to(dot, { x: -fold, ...FOLD }, 0)
         .to(word, { x: fold / 2, ...FOLD }, 0)
 
-        // ---- hand-off: a soft arc (rising slightly ahead of moving sideways) as the veil lifts
+        // ---- hand-off: a soft arc (rising slightly ahead of moving sideways) as we fly through the paper
         .to(mover, { y, duration: 0.8, ease: "power3.inOut" }, FLY)
         .to(mover, { x, scale, duration: 0.84, ease: "power3.inOut" }, FLY)
-        .to(backdrop, { yPercent: -100, duration: 1, ease: "power2.inOut" }, FLY)
-        .to(backdrop, { opacity: 0, duration: 0.7, ease: "sine.inOut" }, FLY + 0.2)
+        .to(sheets, { scale: 3.4, duration: 0.8, ease: "power2.in", stagger: 0.05 }, FLY - 0.02)
+        .to(sheets, { opacity: 0, duration: 0.2, ease: "none", stagger: 0.05 }, FLY + 0.58)
+        .to(backdrop, { opacity: 0, duration: 0.66, ease: "sine.inOut" }, FLY + 0.18)
         .add(revealIntro, FLY + 0.3)
 
         // `anirudh.` is exactly over the navbar's: the live pill fades in underneath,
@@ -125,7 +131,9 @@ export function Intro() {
     <div ref={rootRef} className="intro-root" aria-hidden="true">
       <div ref={backdropRef} className="intro__backdrop">
         <div className="intro__grain" aria-hidden="true" />
+        <IntroLines />
       </div>
+      <IntroPaper />
       <div className="intro__stage">
         <div ref={moverRef} className="intro__mover relative">
           <div className="intro__word relative">
