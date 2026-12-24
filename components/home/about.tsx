@@ -11,16 +11,17 @@ import { Career } from "@/components/home/career";
 import { CapabilityGlyph } from "@/components/home/capability-glyph";
 import { TinyMachine } from "@/components/home/tiny-machine";
 import { Toolbox } from "@/components/home/toolbox";
-import { WorkDeck } from "@/components/home/work-deck";
+import { WorkLayers } from "@/components/home/work-layers";
 import { ScrollText } from "@/components/ui/text-scroll-animation";
 import { SectionLabel } from "@/components/site-layout";
 import { whenPageReady } from "@/components/experience/lifecycle";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
 
-const STATEMENT_A = "Anirudh Galagali".split(" ");
+// the card beside it says the name
+const STATEMENT_A = "Full-Stack Developer and AI Engineer".split(" ");
 const STATEMENT_B =
-  "a Full-Stack Developer and AI Engineer building digital products, intelligent applications and technology-driven business solutions.".split(
+  "building digital products, intelligent applications and technology-driven business solutions.".split(
     " ",
   );
 const MINDSET =
@@ -144,41 +145,41 @@ export function About() {
           </div>
           <div className="hairline mt-5" data-rule />
 
-          {/* ---------------------------------------------------------------- statement */}
-          <div className="about-statement mt-14 sm:mt-24">
-            <h2 className="max-w-[17em] text-balance text-[clamp(2.1rem,5.6vw,5.4rem)] font-semibold leading-[1.02] tracking-[-0.048em]">
-              {STATEMENT_A.map((w, i) => (
-                <span key={`a${i}`} className="lit-word">
-                  {w}{" "}
-                </span>
-              ))}
-              <span className="lit-word inline-pill">
-                <TinyMachine />
-              </span>
-              <span className="lit-word">— </span>
-              {STATEMENT_B.map((w, i) => (
-                <span key={`b${i}`} className={`lit-word ${i >= STATEMENT_B.length - 3 ? "text-[var(--blue)]" : ""}`}>
-                  {/* hyphenated words stay in one piece */}
-                  <span className="whitespace-nowrap">{w}</span>{" "}
-                </span>
-              ))}
-            </h2>
-            <p className="mt-8 max-w-[34em] text-balance text-[clamp(1.2rem,2vw,1.8rem)] font-medium leading-[1.4] tracking-[-0.022em] text-[var(--ink-2)] sm:mt-12">
-              {MINDSET.map((w, i) => (
-                <span key={i} className="lit-word">
-                  <span className="whitespace-nowrap">{w}</span>{" "}
-                </span>
-              ))}
-            </p>
-          </div>
-
-          {/* ---------------------------------------------------------------- portrait + bio */}
-          <div className="mt-20 grid gap-10 sm:mt-32 lg:grid-cols-12 lg:gap-16" data-air="calm">
+          {/* ---------------------------------------------------------------- the card, and all the words on one edge beside it */}
+          <div className="mt-10 grid gap-12 sm:mt-16 lg:mt-[4.5rem] lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-5" data-fade>
               <Career />
             </div>
 
-            <div className="flex flex-col lg:col-span-7 lg:pt-4">
+            <div className="flex flex-col lg:col-span-7">
+              <div className="about-statement">
+                <h2 className="text-balance text-[clamp(2.1rem,3.2vw,3.9rem)] font-semibold leading-[1.07] tracking-[-0.045em] sm:max-lg:text-[5.4vw]">
+                  {STATEMENT_A.map((w, i) => (
+                    <span key={`a${i}`} className="lit-word">
+                      {/* hyphenated words stay in one piece */}
+                      <span className="whitespace-nowrap">{w}</span>{" "}
+                    </span>
+                  ))}
+                  <span className="lit-word inline-pill">
+                    <TinyMachine />
+                  </span>
+                  {STATEMENT_B.map((w, i) => (
+                    <span key={`b${i}`} className={`lit-word ${i >= STATEMENT_B.length - 3 ? "text-[var(--blue)]" : ""}`}>
+                      <span className="whitespace-nowrap">{w}</span>{" "}
+                    </span>
+                  ))}
+                </h2>
+                <p className="mt-7 max-w-[31em] text-pretty text-[clamp(1.15rem,1.25vw,1.35rem)] font-medium leading-[1.45] tracking-[-0.018em] text-[var(--ink-2)] sm:mt-8">
+                  {MINDSET.map((w, i) => (
+                    <span key={i} className="lit-word">
+                      <span className="whitespace-nowrap">{w}</span>{" "}
+                    </span>
+                  ))}
+                </p>
+              </div>
+
+              <div className="hairline my-12 sm:my-16" data-rule data-air="calm" />
+
               <p className="label text-[var(--muted)]" data-fade>
                 My approach
               </p>
@@ -282,7 +283,7 @@ export function About() {
         <div className="mx-auto max-w-[1440px] px-5 sm:px-10">
           <SectionLabel n="→">Selected work</SectionLabel>
           <div className="mt-8 sm:mt-12">
-            <WorkDeck />
+            <WorkLayers />
           </div>
         </div>
       </section>

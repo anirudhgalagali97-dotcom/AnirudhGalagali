@@ -15,7 +15,7 @@ function Phone({ src, className = "", sizes }: { src: string; className?: string
    serves the small cursor preview and the full-width case study header. */
 
 export function FridzoCover({ large }: { large: boolean }) {
-  const sizes = large ? "(max-width: 640px) 30vw, 24vw" : "120px";
+  const sizes = large ? "(max-width: 640px) 30vw, 24vw" : "150px";
   return (
     <div className="shot-cover shot-cover--fridzo">
       <Phone src="/work/fridzo-guide.webp" className="is-left" sizes={sizes} />
@@ -29,14 +29,14 @@ export function SoftwareCover({ large }: { large: boolean }) {
   return (
     <div className="shot-cover shot-cover--qc">
       <div className="shot-window">
-        <Image src="/work/qc-live.webp" alt="" width={1900} height={1008} sizes={large ? "92vw" : "360px"} />
+        <Image src="/work/qc-live.webp" alt="" width={1900} height={1008} sizes={large ? "92vw" : "560px"} />
       </div>
     </div>
   );
 }
 
 export function WebsitesCover({ large }: { large: boolean }) {
-  const sizes = large ? "70vw" : "260px";
+  const sizes = large ? "70vw" : "370px";
   return (
     <div className="shot-cover shot-cover--web">
       <div className="shot-window is-back">

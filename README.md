@@ -20,6 +20,14 @@ Copy `.env.example` to `.env.local`, and add the same values at your host **befo
 | `RESEND_API_KEY` | Sends the contact form straight to your inbox through [Resend](https://resend.com). Without it, the form opens the visitor's mail app |
 | `CONTACT_FROM`, `CONTACT_TO` | Optional sender (on a domain verified in Resend) and inbox |
 
+## Put it on Cloudflare
+
+```bash
+npm run build:cloudflare   # writes cloudflare-site.zip
+```
+
+Upload the zip in the Cloudflare dashboard, on the aarnalabs account: Workers & Pages > `anirudh-galagali` > Create deployment. This build is plain files (`STATIC_SITE` in `next.config.mjs`), so the contact form opens the visitor's mail app; the endpoint in `app/api/contact/route.server.ts` only runs on a Next.js host such as Vercel. For another address, set `NEXT_PUBLIC_SITE_URL` first.
+
 ## Where things live
 
 | Path | What |
@@ -29,9 +37,11 @@ Copy `.env.example` to `.env.local`, and add the same values at your host **befo
 | `lib/site.ts` | Email address, site URL, contact form options |
 | `components/site-layout.tsx` | Footer and social links |
 | `components/hero/` | Home hero. `hero.tsx` runs it; `landscape.tsx` is the scene behind (a contour drawing that turns into a solid landscape); `card-stage.ts` is the 3D card, `card-faces.ts` its two faces and `card-textures.ts` its words, type and buttons; `headline.tsx` and `scroll-cue.tsx` are the type ("idea" and "life" are vector paths in `headline-glyphs.ts`) |
-| `public/anirudh-portrait.webp` | The portrait on the card and in the career window. The full-quality original is `art/anirudh-portrait.png`, which is not published |
+| `public/anirudh-hero.webp` | The portrait on the Home card. The cutout is `art/anirudh-hero.png` and the photo before cutting `art/anirudh-hero-original.png`, which are not published |
+| `public/anirudh-about.webp` | The portrait in the About card (`career.tsx`). The cutout is `art/anirudh-about.png` and the photo before cutting `art/anirudh-about-original.png`, which are not published |
+| `public/anirudh-portrait.webp` | The earlier portrait, not used now. The full-quality original is `art/anirudh-portrait.png`, which is not published |
 | `app/opengraph-image.jpg` | The picture shown when the site is shared, taken from the hero |
-| `components/home/about.tsx` | The rest of Home, ending in the project cards (`work-deck.tsx`). Its career window is `career.tsx`, with the words in `lib/career.ts`; the gears are `tiny-machine.tsx` |
+| `components/home/about.tsx` | The rest of Home, ending in the work as five sheets of paper (`work-layers.tsx`). Its career window is `career.tsx`, with the words in `lib/career.ts`; the gears are `tiny-machine.tsx` |
 | `components/work/`, `components/contact-page.tsx` | Work list, one page per kind of work (`discipline-page.tsx`) whose projects open in place (`project-details.tsx`), Contact |
 | `components/work/workflow-live.tsx`, `lib/cattleco-flow.ts` | CattleCo live workflow: nodes, wires and the sample order |
 | `components/work/reading-run.tsx`, `lib/starscope-run.ts` | StarScope: a recorded model run with word probabilities and the README lines it attended to |

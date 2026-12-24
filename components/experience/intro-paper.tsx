@@ -6,8 +6,8 @@ import type { CSSProperties } from "react";
  * through them. Each is a still picture that only ever scales, so moving it costs almost nothing.
  */
 
-// deepest first; `wide` and `tall` are the opening's half-size in % of a landscape or a portrait screen
-const SHEETS = [
+// deepest first, and the colours of the work on Home (work-layers.tsx); `wide` and `tall` are the opening's half-size in % of a landscape or a portrait screen
+export const SHEETS = [
   { from: "#ffc874", to: "#ff9d55", wide: [37, 34.5], tall: [43.5, 31], seed: 0.6 },
   { from: "#ff7d52", to: "#d9485a", wide: [38.3, 36.7], tall: [45, 32.6], seed: 0.95 },
   { from: "#7a3cc0", to: "#43259a", wide: [40.2, 39.6], tall: [46.8, 34.9], seed: 1.4 },

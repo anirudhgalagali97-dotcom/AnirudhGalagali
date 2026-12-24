@@ -370,12 +370,6 @@ export default function Hero() {
                       : `Front of the card: ${CARD_COPY.hello.join(" ")}. ${CARD_COPY.intro.replaceAll("**", "")} Bengaluru, Karnataka.`}
                   </div>
                 </div>
-              {/* hangs off the card's lower edge, at the card's own tilt */}
-              <div className="hero-chrome pointer-events-none absolute inset-0 -rotate-3">
-                <p className="hero-hint hero-fade label hero-ink" data-reveal>
-                  <span className="hidden sm:inline">Move to tilt · </span>Tap the card to flip
-                </p>
-              </div>
             </div>
             </div>
 
@@ -384,6 +378,11 @@ export default function Hero() {
 
         </div>
 
+        <div className="hero-chrome pointer-events-none absolute inset-x-0 bottom-6 z-[4] sm:bottom-8">
+          <p className="hero-hint hero-fade label hero-ink" data-reveal>
+            <span className="hidden sm:inline">Move to tilt · </span>Tap the card to flip
+          </p>
+        </div>
         <div className="hero-chrome absolute bottom-4 right-3 z-[4] sm:bottom-6 sm:right-7">
           <div className="hero-fade" data-reveal>
             <ScrollCue />

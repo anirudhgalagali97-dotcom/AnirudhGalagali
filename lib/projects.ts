@@ -323,17 +323,21 @@ export interface Discipline {
   title: string;
   /** The usual tools for this kind of work, shown in the lists in place of project names. */
   stack: string[];
+  /** On Home: what was built, in one plain sentence. */
+  line: string;
+  /** On Home: the three tools that say the most. */
+  tools: string[];
   /** The first one lends its picture and colour to the lists. */
   projects: ProjectData[];
 }
 
 /** What /work and the Home cards list. To add a project: write it above, then name it here. */
 export const DISCIPLINES: Discipline[] = [
-  { id: "app-development", title: "App Development", stack: ["React Native", "Expo", "TypeScript", "Supabase"], projects: pick("fridzo") },
-  { id: "automation", title: "Automation", stack: ["n8n", "WhatsApp API", "Webhooks", "Razorpay"], projects: pick("cattleco") },
-  { id: "software-engineering", title: "Software Engineering", stack: ["Electron", "React", "TypeScript", "SQLite"], projects: pick("shreyas-instrument") },
-  { id: "website-development", title: "Website Development", stack: ["Three.js", "GSAP", "TypeScript", "Vite"], projects: pick("nimmatechbro-web") },
-  { id: "ai-development", title: "AI Development", stack: ["Python", "FastAPI", "Ollama", "Llama 3.1"], projects: pick("starscope") },
+  { id: "app-development", title: "App Development", stack: ["React Native", "Expo", "TypeScript", "Supabase"], line: "A kitchen app that tells your household what to use before it spoils", tools: ["React Native", "Expo", "Supabase"], projects: pick("fridzo") },
+  { id: "automation", title: "Automation", stack: ["n8n", "WhatsApp API", "Webhooks", "Razorpay"], line: "Takes orders on WhatsApp, collects payment and sends the receipt", tools: ["n8n", "WhatsApp API", "Razorpay"], projects: pick("cattleco") },
+  { id: "software-engineering", title: "Software Engineering", stack: ["Electron", "React", "TypeScript", "SQLite"], line: "Reads a lab testing machine live and prints the certificate", tools: ["Electron", "React", "SQLite"], projects: pick("shreyas-instrument") },
+  { id: "website-development", title: "Website Development", stack: ["Three.js", "GSAP", "TypeScript", "Vite"], line: "A creator’s home and an app launch, each with its own character", tools: ["Three.js", "GSAP", "Vite"], projects: pick("nimmatechbro-web") },
+  { id: "ai-development", title: "AI Development", stack: ["Python", "FastAPI", "Ollama", "Llama 3.1"], line: "Explains your saved GitHub projects, using AI on your own computer", tools: ["Python", "FastAPI", "Llama 3.1"], projects: pick("starscope") },
 ];
 
 /** One line of tools; it only breaks after a dot, never inside a name. */
