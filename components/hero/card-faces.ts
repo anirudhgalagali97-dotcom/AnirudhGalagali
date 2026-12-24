@@ -18,7 +18,7 @@ const CORAL = "#f0563f";
 const AMBER = "#ffb765";
 
 /** The portrait and where it stands, in mm. It bleeds off the lower right corner. */
-export const PORTRAIT = { src: "/anirudh-portrait.webp", box: { x: 57.2, y: 19.62, w: 38, h: 35.58 } };
+export const PORTRAIT = { src: "/anirudh-hero.webp", box: { x: 57.2, y: 19.62, w: 38, h: 35.58 } };
 
 const SOLID: ButtonSkin = { base: INK, ink: "#fff6ea", flood: ["#ff8a55", "#f0563f"], over: "#ffffff", rim: "rgba(13,26,74,0)", glow: "240,86,63", sheen: "150,180,255" };
 const WARM: ButtonSkin = { base: AMBER, ink: INK, flood: ["#ffffff", "#ffeed8"], over: INK, rim: "rgba(255,255,255,0.35)", glow: "255,183,101", sheen: "255,255,255" };

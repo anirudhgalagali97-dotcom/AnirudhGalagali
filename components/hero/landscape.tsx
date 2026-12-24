@@ -70,7 +70,7 @@ float cardAt(vec2 q){ // distance to the card's outline
   return length(max(p, 0.)) + min(max(p.x, p.y), 0.) - .04;
 }
 float sunk(float d){ // 0 on the flat wall, about 1 at the bottom of the hole
-  float hole = 1. - clamp((d - .006) / .030, 0., 1.); // a straight bevel, so its sides read as sides
+  float hole = 1. - smoothstep(-.012, .072, d); // no edge: it eases out into the wall
   float x = (d - uDent.z * 1.5) * 6.;
   float wave = uDent.z > 0. && uDent.z < 1. ? exp(-x * x) * pow(1. - uDent.z, 1.5) * .30 : 0.;
   return uDent.x * hole * .5 + uDent.y * .5 * exp(-max(d, 0.) * 7.) - wave;
@@ -181,12 +181,10 @@ void main(){
     const vec3 key = vec3(.50, .62, .60);
     float face2 = dot(normalize(vec3(slope * .13, 1.)), key) / key.z; // 1 on the flat wall
     col *= clamp(face2, .44, 1.7);
-    col += vec3(.30, .44, .80) * max(face2 - 1., 0.) * .60; // the side that faces the light
-    float lip = exp(-pow((d - .038) / .0028, 2.)) * min(uDent.x, 1.);
-    col += vec3(.42, .58, 1.) * lip * (.10 + .34 * smoothstep(.9, 1.5, face2)); // and its worn upper edge
+    col += vec3(.30, .44, .80) * max(face2 - 1., 0.) * .30; // the side that faces the light
     col *= 1. - .34 * clamp(D, 0., 1.); // less sky reaches the bottom
-    float inside = (1. - smoothstep(.0, .014, d)) * min(uDent.x, 1.);
-    float under = smoothstep(-.03, .03, cardAt(q + key.xy * uCard.z * .045)); // the rim's own shadow, down into the hole
+    float inside = (1. - smoothstep(-.004, .050, d)) * min(uDent.x, 1.);
+    float under = smoothstep(-.05, .05, cardAt(q + key.xy * uCard.z * .045)); // the rim's own shadow, down into the hole
     col *= 1. - inside * (.46 + .34 * under);
   }
   col += (hash(gl_FragCoord.xy * .37 + .2) - .5) / 140.;

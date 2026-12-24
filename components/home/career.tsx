@@ -65,7 +65,7 @@ function Cutout() {
         </g>
       ))}
       <g clipPath={`url(#${id}c0)`}>
-        <image className="career-me" href="/anirudh-portrait.webp" x={24} y={42} width={404} height={378.3} />
+        <image className="career-me" href="/anirudh-hero.webp" x={12} y={23} width={424} height={397} />
       </g>
     </svg>
   );
