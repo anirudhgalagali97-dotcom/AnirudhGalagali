@@ -42,7 +42,7 @@ export function IstClock({ seconds = false }: { seconds?: boolean }) {
   );
 }
 
-/** Page container + the ink footer. The landscape, nav and transitions live in the root layout. */
+/** Page container + the ink footer. The hero's scene, nav and transitions live in the root layout. */
 export function SiteShell({
   children,
   tone = "paper",
@@ -50,8 +50,8 @@ export function SiteShell({
   closing = "contact",
 }: {
   children: React.ReactNode;
-  /** "landscape" leaves the page transparent so the hero scene shows through (home). */
-  tone?: "paper" | "landscape";
+  /** "scene" leaves the page transparent so the hero scene shows through (home). */
+  tone?: "paper" | "scene";
   /** Colours the background light, e.g. with a project's accent. */
   tint?: string;
   /** Where the footer's big line leads: the Contact page itself points back to the work. */
@@ -61,8 +61,8 @@ export function SiteShell({
     <main className={`relative flex min-h-[100svh] flex-col ${tone === "paper" ? "paper has-air" : ""}`}>
       {tone === "paper" && <Atmosphere tint={tint} />}
       <div className="flex flex-1 flex-col">{children}</div>
-      {/* on Home the footer tucks under the last sheet's light, so its corners never show the landscape */}
-      <div className={`relative z-10 ${tone === "landscape" ? "-mt-10" : ""}`}>
+      {/* on Home the footer tucks under the last sheet's light, so its corners never show the scene */}
+      <div className={`relative z-10 ${tone === "scene" ? "-mt-10" : ""}`}>
         <SiteFooter closing={closing} />
       </div>
     </main>

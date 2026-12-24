@@ -11,7 +11,7 @@
   --ink-2: #31547c;
   --ink-3: #4f739a;
   --blue: #086bd9;
-  --amber: #ffb765; /* the warm light of the hero */
+  --coral: #ff6a3d; /* the warm strip in the hero */
   --blue-soft: #2b80e6;
   --border-sky: rgba(188, 214, 240, 0.72);
   --border-glass: rgba(255, 255, 255, 0.86);
@@ -31,7 +31,7 @@ html {
   overflow-x: clip;
   scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
-  background: #0b1740;
+  background: #9fdcff;
 }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
@@ -48,18 +48,6 @@ body {
 ::selection { background: rgba(8, 107, 217, 0.22); color: var(--ink); }
 
 .tabular-nums { font-variant-numeric: tabular-nums; }
-
-/* ------------------------------------------------------------ atmospheric grain (micro-texture for glass depth) */
-.landscape-grain {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0.032;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
 
 /* ------------------------------------------------------------ glass surfaces */
 .glass {
@@ -214,9 +202,9 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
 .cursor[data-mode="quiet"] .cursor__dot { width: 9px; height: 9px; border-width: 1.5px; }
 .cursor[data-mode="text"] .cursor__dot { width: 3px; height: 26px; border-width: 0; box-shadow: none; }
 
-/* contrail: white on the landscape, fine blue ink on paper, pale blue at night */
+/* contrail: navy on the hero, fine blue ink on paper, pale blue at night */
 .cursor__trail { position: absolute; inset: 0; width: 100%; height: 100%; color: color-mix(in srgb, var(--c) 62%, transparent); transition: color 0.4s ease; }
-.cursor[data-landscape="true"] .cursor__trail { color: rgba(255, 255, 255, 0.92); }
+.cursor[data-scene="true"] .cursor__trail { color: rgba(11, 36, 89, 0.7); }
 
 .cursor__skin {
   position: absolute;
@@ -288,8 +276,7 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   inset: 0;
   overflow: hidden;
   background:
-    radial-gradient(60% 55% at 50% 50%, #132c78, transparent 75%),
-    linear-gradient(170deg, #0a1238, #0b1c52);
+    radial-gradient(60% 60% at 50% 46%, #fff, #e9eff9);
   will-change: opacity;
 }
 
@@ -301,7 +288,6 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   .intro__cut--wide { display: none; }
   .intro__cut--tall { display: block; }
 }
-.intro__contours { opacity: 0; }
 
 /* Anti-banding velvety grain over heavy blur */
 .intro__grain {
@@ -342,7 +328,7 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   font-size: clamp(32px, 6.8vw, 94px);
   letter-spacing: -0.055em;
   line-height: 1;
-  color: #f4f8ff;
+  color: #0b2459;
   white-space: nowrap;
 }
 
@@ -372,7 +358,7 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   position: relative;
   width: min(220px, 48vw);
   height: 1px;
-  background: rgba(200, 220, 255, 0.2);
+  background: rgba(11, 36, 89, 0.16);
   overflow: hidden;
   opacity: 0;
 }
@@ -388,19 +374,17 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   font: 500 10.5px/1 var(--font-mono);
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #a9c4f2;
+  color: #1c4a95;
   opacity: 0;
 }
 
 /* Beat 1 runs entirely in CSS, started by the boot script in layout.tsx */
 @keyframes introLetter { from { transform: translateX(-102%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes introSheet { from { transform: scale(1.9); } to { transform: none; } }
-@keyframes introContours { from { transform: scale(1.12); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes introFade { to { opacity: 1; } }
 @keyframes introLine { to { transform: scaleX(1); } }
 .intro-go .intro__ch { animation: introLetter 0.62s var(--ease-out-expo) calc(var(--i) * 20ms) both; }
 .intro-go .intro__sheet { animation: introSheet 0.9s cubic-bezier(0.2, 0.9, 0.25, 1) calc(var(--s) * 45ms) both; }
-.intro-go .intro__contours { animation: introContours 0.8s var(--ease-out-expo) 0.2s both; }
 .intro-go .intro__line { animation: introFade 0.3s ease-out both; }
 .intro-go .intro__line i { animation: introLine 0.85s cubic-bezier(0.45, 0, 0.15, 1) both; }
 .intro-go .intro__meta { animation: introFade 0.45s ease-out 0.16s both; }
@@ -506,13 +490,13 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
 /* scattered letters stay unseen until the page is revealed */
 .js:not(.reduced) [data-assemble="false"] { visibility: hidden; }
 
-/* toolbox: a strip of the landscape between two sheets, with one line of tools going by (components/home/toolbox.tsx) */
+/* toolbox: a strip of the hero's scene between two sheets, with one line of tools going by (components/home/toolbox.tsx) */
 .toolbox { --tile: clamp(62px, 5.6vw, 92px); position: relative; z-index: 1; overflow: clip; padding-block: clamp(48px, 5vw, 76px) clamp(44px, 4.6vw, 70px); }
 .toolbox__title {
   display: flex; align-items: center; justify-content: center; gap: 0.3em; margin-bottom: clamp(20px, 2.2vw, 34px);
-  font-size: clamp(1.9rem, 3.2vw, 3.1rem); font-weight: 600; line-height: 1; letter-spacing: -0.048em; color: #f4f8ff;
+  font-size: clamp(1.9rem, 3.2vw, 3.1rem); font-weight: 600; line-height: 1; letter-spacing: -0.048em; color: #0b2459;
 }
-.toolbox__title svg { color: var(--amber); }
+.toolbox__title svg { color: var(--coral); }
 .toolbox__line {
   padding-block: calc(var(--tile) * 0.12);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
@@ -533,7 +517,7 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
   transition: transform 0.6s var(--ease-out-expo), color 0.3s ease, background 0.3s ease;
 }
 .tool__tile svg { width: 50%; height: 50%; }
-.tool__name { font-size: clamp(11.5px, calc(var(--tile) * 0.14), 17px); font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; color: #e6efff; white-space: nowrap; text-shadow: 0 0 10px rgba(6, 14, 44, 0.7); }
+.tool__name { font-size: clamp(11.5px, calc(var(--tile) * 0.14), 17px); font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; color: #0b2459; white-space: nowrap; }
 @media (hover: hover) { .tool:hover .tool__tile { transform: translateY(-5%) scale(1.06); color: #fff; background: var(--brand); } }
 /* standing still, the line is scrolled by hand */
 .reduced .toolbox__line { overflow-x: auto; }
@@ -612,7 +596,6 @@ html.intro-done.diving .cursor { opacity: 0; transition-duration: 0.06s; } /* th
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .landscape-grain { display: none; }
 }
 
 /* ============================================================ v5 editorial layer */
@@ -913,24 +896,24 @@ html:has(.proj) { overflow-anchor: none; }
   /* room for descenders and side bearings, which a clipped background would cut off */
   padding: 0.04em 0.05em 0.16em;
   margin: 0 -0.05em;
-  color: #f4f8ff;
-  background: linear-gradient(180deg, #ffffff 18%, #eaf2ff 56%, #c9dcff 88%);
+  color: #0b2459;
+  background: linear-gradient(180deg, #123a86 10%, #0b2459 60%, #081a42);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 .hero-title svg { display: block; overflow: visible; }
-.idea-guides line { stroke: #9cc2ff; stroke-width: 7; opacity: 0.4; }
-.idea-lines > * { fill: rgba(150, 190, 255, 0.14); stroke: #f1f6ff; stroke-width: 40; stroke-linejoin: round; }
-.idea-nodes line { stroke: var(--amber); stroke-width: 12; }
-.idea-nodes circle { fill: var(--amber); }
-.idea-nodes rect { fill: #10245e; stroke: var(--amber); stroke-width: 16; }
-.idea-seed { fill: var(--amber); opacity: 0; }
+.idea-guides line { stroke: #0b3f9e; stroke-width: 7; opacity: 0.28; }
+.idea-lines > * { fill: rgba(255, 255, 255, 0.42); stroke: #0b2459; stroke-width: 40; stroke-linejoin: round; }
+.idea-nodes line { stroke: var(--coral); stroke-width: 12; }
+.idea-nodes circle { fill: var(--coral); }
+.idea-nodes rect { fill: #fff; stroke: var(--coral); stroke-width: 16; }
+.idea-seed { fill: #ff7a3f; opacity: 0; }
 /* only seen until the word is filled in */
 .life-lines { opacity: 0; }
-.life-lines > * { fill: none; stroke: #f1f6ff; stroke-width: 26; opacity: 0.55; }
-.life-side { fill: #9c3f22; }
-.life-dot { fill: #ffd08e; }
+.life-lines > * { fill: none; stroke: #0b2459; stroke-width: 26; opacity: 0.55; }
+.life-side { fill: #a82a1b; }
+.life-dot { fill: #ff7a3f; }
 @media (min-width: 640px) {
   .hero-frame { --card-w: min(66vw, 48svh); --key: min(23vw, 13svh); --lead: min(6.2vw, 3.9svh); }
 }
@@ -949,11 +932,8 @@ html:has(.proj) { overflow-anchor: none; }
 }
 .js:not(.reduced) .hero-word { opacity: 0; }
 
-/* small type over the landscape: pale, with a breath of shade so it holds over lit slopes */
-.hero-ink {
-  color: #e6efff;
-  text-shadow: 0 0 10px rgba(6, 14, 44, 0.8), 0 0 3px rgba(6, 14, 44, 0.6);
-}
+/* small type over the scene */
+.hero-ink { color: #0b2459; }
 .label.hero-ink { font-weight: 600; }
 
 .hero-hint { text-align: center; white-space: nowrap; }
@@ -962,9 +942,9 @@ html:has(.proj) { overflow-anchor: none; }
 .scroll-cue { display: block; width: 52px; border-radius: 26px; outline-offset: 2px; }
 .scroll-cue:focus-visible { outline: 2px solid var(--blue); }
 .scroll-cue svg { display: block; width: 100%; height: auto; }
-.scroll-cue path { stroke: #f1f6ff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
-.scroll-cue line { stroke: var(--amber); stroke-width: 3; stroke-linecap: round; stroke-opacity: 0.45; }
-.scroll-cue circle { fill: var(--amber); }
+.scroll-cue path { stroke: #0b2459; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.scroll-cue line { stroke: var(--coral); stroke-width: 3; stroke-linecap: round; stroke-opacity: 0.45; }
+.scroll-cue circle { fill: var(--coral); }
 
 /* ============================================================ living backgrounds (components/motion/atmosphere.tsx) */
 .has-air { position: relative; isolation: isolate; }
@@ -979,7 +959,7 @@ html:has(.proj) { overflow-anchor: none; }
 .air canvas { position: sticky; top: 0; display: block; width: 100%; height: 100lvh; max-height: 100%; opacity: 0; transition: opacity 1.2s ease; }
 .air canvas[data-live="true"] { opacity: 1; }
 
-/* paper sheets on Home: they lift off and land over the landscape */
+/* paper sheets on Home: they lift off and land over the scene */
 /* the corners change as the page scrolls; not inherited, or every step would restyle everything on the sheet */
 @property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --rb { syntax: "<length>"; inherits: false; initial-value: 0px; }

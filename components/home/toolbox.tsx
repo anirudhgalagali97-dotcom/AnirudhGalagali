@@ -12,7 +12,7 @@ const PACE = 52; // pixels a second at rest
 const COPIES = [0, 1]; // the line is far wider than any screen, so one spare is enough to loop
 
 /**
- * A strip of the landscape between two sheets of paper, with every tool going by in one endless line.
+ * A strip of the hero's scene between two sheets of paper, with every tool going by in one endless line.
  * Scrolling gives it a push; under the pointer it comes to rest.
  */
 export function Toolbox() {
@@ -89,7 +89,7 @@ export function Toolbox() {
   }, []);
 
   return (
-    <div ref={ref} className="toolbox" data-nav-section="Toolbox" data-landscape-window data-cursor-tools>
+    <div ref={ref} className="toolbox" data-nav-section="Toolbox" data-scene-window data-cursor-tools>
       <h3 className="toolbox__title">
         <Bracket className="h-[1.4em] text-[var(--blue)]" />
         Toolbox

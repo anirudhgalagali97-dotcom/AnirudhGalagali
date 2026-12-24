@@ -59,7 +59,7 @@ const sheenFrag = /* glsl */ `
     float light = clamp(uHolo * 0.055 * spot + sweep * 0.7, 0.0, 1.0);
     // sunk into the wall, the card lies in the shadow of the rim along its top and right
     float inset = min(1.0 - vUv.x, (1.0 - vUv.y) * ar.y);
-    float dark = uRim * (0.5 * smoothstep(0.022, 0.0, inset) + 0.2 * smoothstep(0.075, 0.0, inset));
+    float dark = uRim * (0.2 * smoothstep(0.022, 0.0, inset) + 0.07 * smoothstep(0.075, 0.0, inset));
     float a = 1.0 - (1.0 - light) * (1.0 - dark);
     gl_FragColor = vec4(mix(vec3(0.01, 0.02, 0.09), vec3(1.0, 0.975, 0.93), light / max(a, 0.0001)), a);
   }
@@ -77,7 +77,7 @@ const groundVert = /* glsl */ `
 
 /**
  * The shadow the card casts while it is in the air: wide, soft and far to the side when the card is high,
- * tight as it comes down. Once it lands, the dent in the wall (dent.ts, landscape.tsx) carries the depth.
+ * tight as it comes down. Once it lands, the scene draws the shadow under it (dent.ts, opening.tsx).
  */
 const GROUND = { w: 4.8, h: 4 }; // in card widths
 const shadowFrag = /* glsl */ `
@@ -96,7 +96,7 @@ const shadowFrag = /* glsl */ `
     vec2 drop = vec2(-0.02, -0.03) - vec2(0.52, 0.5) * uHeight;
     float shade = 1.0 - smoothstep(-blur, blur, box(p - drop, vec2(0.5, 0.302) * (1.0 + 0.85 * uHeight), 0.06 + 0.2 * uHeight));
     float edge = smoothstep(0.5, 0.36, max(abs(at.x), abs(at.y)));
-    gl_FragColor = vec4(0.004, 0.012, 0.05, shade * 0.5 * uA * edge);
+    gl_FragColor = vec4(0.02, 0.17, 0.47, shade * 0.42 * uA * edge);
   }
 `;
 
@@ -516,7 +516,7 @@ export class CardStage {
       this.textures.push(...puffs);
       const n = mobile ? 11 : 18;
       for (let i = 0; i < n; i++) {
-        const mat = new THREE.SpriteMaterial({ map: puffs[i % 3], transparent: true, depthWrite: false, opacity: 0, color: 0x3d62b8 });
+        const mat = new THREE.SpriteMaterial({ map: puffs[i % 3], transparent: true, depthWrite: false, opacity: 0, color: 0xffffff });
         const sprite = new THREE.Sprite(mat);
         const zz = 4 - (i / n) * FLIGHT;
         // a loose spiral around the flight path, a few of them right across it

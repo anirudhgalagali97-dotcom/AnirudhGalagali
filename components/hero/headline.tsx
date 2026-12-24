@@ -82,9 +82,9 @@ function Life() {
       <svg {...box(LIFE.width + 380)} className="life">
         <defs>
           <linearGradient id="life-face" gradientUnits="userSpaceOnUse" x1="0" y1={-TOP} x2="0" y2="0">
-            <stop offset="0" stopColor="#ffe2b0" />
-            <stop offset="0.5" stopColor="#ffbd6c" />
-            <stop offset="1" stopColor="#f98f4a" />
+            <stop offset="0" stopColor="#ff9a3c" />
+            <stop offset="0.5" stopColor="#ff6a35" />
+            <stop offset="1" stopColor="#ec4030" />
           </linearGradient>
           <clipPath id="life-fill">
             <circle className="life-reach" cx={LIFE_I} cy={DOT_Y} r={3600} />

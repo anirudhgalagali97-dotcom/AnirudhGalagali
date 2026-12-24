@@ -3,7 +3,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import gsap from "gsap";
 import { finishIntro, introStartedAt, revealIntro, whenCardReady } from "@/components/experience/lifecycle";
-import { IntroLines, IntroPaper } from "@/components/experience/intro-paper";
+import { IntroPaper } from "@/components/experience/intro-paper";
 
 const UNFOLD_MS = 900; // the letters' CSS animation, start to settled
 const MAX_HOLD_MS = 2400; // never wait longer than this for the 3D card
@@ -15,7 +15,7 @@ const MAX_HOLD_MS = 2400; // never wait longer than this for the 3D card
  *    globals.css), so it runs on the compositor and app start-up can't make it stutter.
  * 2. Fold: the surname tucks back behind `anirudh` with the blue dot riding its edge.
  * 3. Hand-off: `anirudh.` glides into the navbar while the sheets rush past the viewer, nearest first,
- *    and the midnight behind them clears to the hero.
+ *    and the white behind them clears to the hero's.
  * Beats 2 and 3 wait for the 3D card, so nothing heavy happens while they move.
  */
 export function Intro() {
@@ -131,7 +131,6 @@ export function Intro() {
     <div ref={rootRef} className="intro-root" aria-hidden="true">
       <div ref={backdropRef} className="intro__backdrop">
         <div className="intro__grain" aria-hidden="true" />
-        <IntroLines />
       </div>
       <IntroPaper />
       <div className="intro__stage">

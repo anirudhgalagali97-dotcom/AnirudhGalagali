@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { Landscape } from "@/components/hero/landscape";
+import { Opening } from "@/components/hero/opening";
 import { Nav } from "@/components/experience/nav";
 import { Intro } from "@/components/experience/intro";
 import { finishIntro, lowerCurtain, markReady, raiseCurtain, whenPageReady } from "@/components/experience/lifecycle";
@@ -51,9 +51,9 @@ export function Experience({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     reduced.current = document.documentElement.classList.contains("reduced");
     const updateCovered = () => {
-      // paper covers the landscape except at the top and through the Toolbox window: otherwise it rests
+      // paper covers the scene except at the top and through the Toolbox window: otherwise it rests
       const past = window.scrollY > window.innerHeight * 1.1;
-      const w = past ? document.querySelector("[data-landscape-window]")?.getBoundingClientRect() : undefined;
+      const w = past ? document.querySelector("[data-scene-window]")?.getBoundingClientRect() : undefined;
       const open = !!w && w.top < innerHeight + 120 && w.bottom > -40;
       setCovered(past && !open);
     };
@@ -223,7 +223,7 @@ export function Experience({ children }: { children: React.ReactNode }) {
 
   const isHome = pathname === "/";
   useEffect(() => {
-    document.documentElement.style.background = isHome ? "#0b1740" : "#0b1b33";
+    document.documentElement.style.background = isHome ? "#9fdcff" : "#0b1b33";
     document.body.style.background = isHome ? "" : "#f3f1ec";
   }, [isHome]);
 
@@ -235,11 +235,10 @@ export function Experience({ children }: { children: React.ReactNode }) {
     <ExperienceContext.Provider value={ctx}>
       {isHome && (
         <>
-          {/* sized to the largest mobile viewport, so the browser's collapsing toolbar never resizes the landscape */}
+          {/* sized to the largest mobile viewport, so the browser's collapsing toolbar never resizes the scene */}
           <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[100lvh]" aria-hidden="true">
-            <Landscape className="absolute inset-0" paused={covered} />
+            <Opening className="absolute inset-0" paused={covered} />
           </div>
-          <div className="landscape-grain" aria-hidden="true" />
         </>
       )}
       <Nav />

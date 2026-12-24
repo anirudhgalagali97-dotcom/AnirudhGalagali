@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 /**
  * The loading screen's paper: five sheets, each with an opening cut by hand, stacked so they step down to
- * the midnight the name stands on. CSS brings them in (`.intro-go` in globals.css) and intro.tsx flies
+ * the white the name stands on. CSS brings them in (`.intro-go` in globals.css) and intro.tsx flies
  * through them. Each is a still picture that only ever scales, so moving it costs almost nothing.
  */
 
@@ -66,24 +66,5 @@ export function IntroPaper() {
       <Sheet sheet={sheet} i={i} shape="wide" />
       <Sheet sheet={sheet} i={i} shape="tall" />
     </div>
-  ));
-}
-
-/** Contour lines on the midnight, echoing the opening around the name. */
-export function IntroLines() {
-  return (["wide", "tall"] as const).map((shape) => (
-    <svg key={shape} className={`intro__cut intro__cut--${shape} intro__contours`} viewBox="0 0 100 100" preserveAspectRatio="none">
-      {[0.92, 0.83, 0.73].map((k, i) => (
-        <path
-          key={k}
-          d={opening(SHEETS[0][shape][0] * k, SHEETS[0][shape][1] * k, SHEETS[0].seed + i * 0.35)}
-          fill="none"
-          stroke="#9dbdff"
-          strokeOpacity={0.24 - i * 0.07}
-          strokeWidth={1.1}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
-    </svg>
   ));
 }

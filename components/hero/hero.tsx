@@ -101,7 +101,7 @@ export default function Hero() {
      *   0.0  far off over the drawing, backlit and tumbling
      *   1.1  close to the lens, time slows, the sun catches its edge
      *   1.45 it hangs, then falls onto the screen, its shadow closing in under it
-     *   IMPACT it hits: the wall behind it gives way around the card (dent.ts), a ripple runs out, the drawing behind turns solid (landscape.tsx), the headline bursts from behind it
+     *   IMPACT it hits: a ripple runs out, the paper springs open and colour floods from under the card (dent.ts, opening.tsx), the headline bursts from behind it
      */
     const FALL = 1.42;
     const IMPACT = 1.98;
@@ -319,7 +319,7 @@ export default function Hero() {
   };
 
   return (
-    <SiteShell tone="landscape">
+    <SiteShell tone="scene">
       <section
         ref={heroRef}
         id="home"

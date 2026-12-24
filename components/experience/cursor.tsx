@@ -236,7 +236,7 @@ export function Cursor() {
     const resolve = (el: Element | null) => {
       const [m, t] = look(el);
       root.dataset.dark = String(!!el?.closest(".night"));
-      root.dataset.landscape = String(!!el?.closest("#home, [data-cursor-tools]"));
+      root.dataset.scene = String(!!el?.closest("#home, [data-cursor-tools]"));
       const inside = !!el?.closest("[data-cursor-tools]");
       if (tools && !inside) {
         // leaving the Toolbox: whatever is in the air fades out right away

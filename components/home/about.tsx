@@ -81,7 +81,7 @@ export function About() {
   const ref = useRef<HTMLDivElement>(null);
   useReveals(ref);
 
-  // the sheet rises over the landscape, its top corners flattening as it takes the screen,
+  // the sheet rises over the hero, its top corners flattening as it takes the screen,
   // and the statement lights up word by word as you read
   useEffect(() => {
     const el = ref.current;
@@ -290,7 +290,7 @@ export function About() {
         </div>
       </section>
 
-      {/* ---------------------------------------------------------------- toolbox: a strip of the landscape between two sheets */}
+      {/* ---------------------------------------------------------------- toolbox: a strip of the hero's scene between two sheets */}
       <Toolbox />
 
       <section
