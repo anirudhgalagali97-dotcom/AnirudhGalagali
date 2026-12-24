@@ -14,6 +14,8 @@ import { useReveals } from "@/components/motion/use-reveals";
 import { ScrollText } from "@/components/ui/text-scroll-animation";
 import { ProjectVisual } from "@/components/project-visual";
 import { ProjectDetails } from "@/components/work/project-details";
+import { TemplateStack } from "@/components/templates/template-stack";
+import { TEMPLATES } from "@/lib/templates";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
 
@@ -26,7 +28,8 @@ const still = () => document.documentElement.classList.contains("reduced");
 export default function DisciplinePage({ index }: { index: number }) {
   const d = DISCIPLINES[index];
   const next = DISCIPLINES[(index + 1) % DISCIPLINES.length];
-  const blanks = Math.max(0, PROJECT_SLOTS - d.projects.length);
+  const rows = d.projects.length + (d.templates ? 1 : 0);
+  const blanks = Math.max(0, PROJECT_SLOTS - rows);
 
   const { lenis } = useExperience();
   const ref = useRef<HTMLDivElement>(null);
@@ -171,9 +174,10 @@ export default function DisciplinePage({ index }: { index: number }) {
             {d.projects.map((p, i) => (
               <Project key={p.id} p={p} number={two(i + 1)} shown={shown === p.id} active={active === p.id} onToggle={() => toggle(p.id)} />
             ))}
+            {d.templates && <TemplatesRow number={two(rows)} />}
             {Array.from({ length: blanks }, (_, i) => (
               <li key={i} className="proj-blank" data-fade>
-                <span className="label">{two(d.projects.length + i + 1)}</span>
+                <span className="label">{two(rows + i + 1)}</span>
                 <span className="proj-blank__name">Next project</span>
               </li>
             ))}
@@ -200,6 +204,52 @@ export default function DisciplinePage({ index }: { index: number }) {
         </div>
       </article>
     </SiteShell>
+  );
+}
+
+/** Looks like a project, but leads to the gallery instead of opening in place. */
+function TemplatesRow({ number }: { number: string }) {
+  return (
+    <li className="proj">
+      <div className="proj__head" data-cursor-label="Explore" data-fade>
+        <span className="label proj__number">{number}</span>
+        <div className="proj__text">
+          <h2>
+            <Link href="/templates" className="proj__name" data-cursor="label">
+              <span>
+                Web templates
+                <sup className="ml-[0.12em] align-super text-[0.36em] font-medium tracking-[-0.02em] text-[var(--blue)]">({TEMPLATES.length})</sup>
+              </span>
+            </Link>
+          </h2>
+          <p className="proj__line">Ready-made designs for cafés, studios, shops and apps, each with its own loading screen</p>
+          <dl className="proj__facts">
+            <div>
+              <dt className="label">Role</dt>
+              <dd>Web Designer &amp; Frontend Engineer</dd>
+            </div>
+            <div>
+              <dt className="label">Status</dt>
+              <dd>Loading screen + Home screen</dd>
+            </div>
+            <div className="is-wide">
+              <dt className="label">How they were built</dt>
+              <dd>HTML, CSS, GSAP, Three.js, Canvas, SVG</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="proj__view" aria-hidden="true">
+          <div>
+            <div className="proj__picture">
+              <TemplateStack />
+            </div>
+          </div>
+        </div>
+        <span className="proj__plus" aria-hidden="true">
+          <ArrowUpRight size={22} strokeWidth={1.6} />
+        </span>
+      </div>
+    </li>
   );
 }
 

@@ -167,6 +167,30 @@ const NOISE = /* glsl */ `
   }
 `;
 
+/**
+ * How far each sheet's edge wanders from a circle. It only depends on the place on the card, so it is painted
+ * once into two small textures (sheets 0 to 3, then 4) instead of being worked out for every pixel of every frame.
+ */
+const WANDER = /* glsl */ `
+  float wander(vec2 p, float i) {
+    return (noise(p * 0.105 + 3.1 + i * 0.16) - 0.5) * 9.0 + (noise(p * 0.27 + 11.7 + i * 0.3) - 0.5) * 2.6;
+  }
+`;
+/** What the textures cover, in mm: the card and a margin for the sheets' parallax. */
+export const CUTS = { margin: 9, w: 109, h: 73, px: 8 };
+const CUTS_AREA = `vec2(${CUTS.w.toFixed(1)}, ${CUTS.h.toFixed(1)})`;
+export const cutsFrag = /* glsl */ `
+  uniform float uFirst;
+  varying vec2 vUv;
+  ${NOISE}
+  ${WANDER}
+  void main() {
+    vec2 p = vUv * ${CUTS_AREA} - ${CUTS.margin.toFixed(1)};
+    gl_FragColor = vec4(wander(p, uFirst), wander(p, uFirst + 1.0), wander(p, uFirst + 2.0), wander(p, uFirst + 3.0));
+  }
+`;
+
+/** With CUTS defined the edges are read from `cutsFrag`'s textures; without it (no float textures) they are computed. */
 export const frontFrag = /* glsl */ `
   uniform sampler2D uMap;
   uniform sampler2D uPortrait;
@@ -175,12 +199,24 @@ export const frontFrag = /* glsl */ `
   uniform float uLight;
   varying vec2 vUv;
   ${NOISE}
+  #ifdef CUTS
+  uniform sampler2D uCuts;
+  uniform sampler2D uCutsDeep;
+  float wander(vec2 p, float i) {
+    vec2 at = (p + ${CUTS.margin.toFixed(1)}) / ${CUTS_AREA};
+    if (i > 3.5) return texture2D(uCutsDeep, at).r;
+    vec4 c = texture2D(uCuts, at);
+    return i < 0.5 ? c.r : i < 1.5 ? c.g : i < 2.5 ? c.b : c.a;
+  }
+  #else
+  ${WANDER}
+  #endif
   const vec2 SUN = vec2(0.66, -0.75); // toward the light, mm with y down
 
   // distance from the heart of the opening, bent so its edge runs like a contour line
   float field(vec2 p, float i) {
     float r = length((p - vec2(75.5, 28.5)) * vec2(1.0, 0.88));
-    return r + (noise(p * 0.105 + 3.1 + i * 0.16) - 0.5) * 9.0 + (noise(p * 0.27 + 11.7 + i * 0.3) - 0.5) * 2.6;
+    return r + wander(p, i);
   }
   float ring(float i) { return 22.6 - i * 2.15; }
   vec3 sheet(float i) {
@@ -201,6 +237,19 @@ export const frontFrag = /* glsl */ `
     vec2 p = vec2(vUv.x * 91.0, (1.0 - vUv.y) * 55.0);
     vec2 turn = clamp(uTilt, -0.6, 0.6);
 
+    // each sheet's edge; whatever lies under a sheet that fully covers this pixel is skipped
+    float edge[5];
+    vec2 slopes[5];
+    int cover = 5;
+    for (int k = 4; k >= 0; k--) {
+      float i = float(k);
+      edge[k] = field(p + turn * 2.6 * i, i) - ring(i);
+      slopes[k] = vec2(dFdx(edge[k]), dFdy(edge[k]));
+      if (edge[k] >= (abs(slopes[k].x) + abs(slopes[k].y)) * 0.75 + 1e-4) cover = k;
+    }
+    vec3 print = texture2D(uMap, vUv, -0.85).rgb;
+    float perPx = length(vec2(dFdx(p.x), dFdy(p.x)));
+
     // the light at the bottom of the cut
     vec2 pd = p + turn * 13.0;
     float d = length((pd - vec2(76.0, 26.0)) * vec2(1.0, 0.9));
@@ -208,8 +257,10 @@ export const frontFrag = /* glsl */ `
 
     // sheets from the deepest up, each shaded by the one above it
     for (int k = 4; k >= 0; k--) {
+      if (k > cover) continue;
       float i = float(k);
       vec2 q = p + turn * 2.6 * i;
+      if (k < cover) {
       // shadow this sheet drops on what is already there
       float far = field(q + SUN * 1.7, i) - ring(i);
       float close = field(q + SUN * 0.4, i) - ring(i);
@@ -218,24 +269,26 @@ export const frontFrag = /* glsl */ `
       vec3 hard = k == 4 ? vec3(0.92, 0.62, 0.50) : vec3(0.72, 0.70, 0.78);
       col *= mix(vec3(1.0), soft, smoothstep(-1.9, 1.5, far));
       col *= mix(vec3(1.0), hard, smoothstep(-0.55, 0.25, close));
+      }
 
-      float f = field(q, i) - ring(i);
-      float aa = fwidth(f) * 0.75 + 1e-4;
+      float f = edge[k];
+      float wide = abs(slopes[k].x) + abs(slopes[k].y);
+      float aa = wide * 0.75 + 1e-4;
       vec3 top;
       if (k == 0) {
-        top = texture2D(uMap, vUv, -0.85).rgb;
+        top = print;
         // the lines it was cut along, pressed into the paper
         float g = f / 2.1;
-        float w = fwidth(g);
+        float w = wide / 2.1;
         float line = 1.0 - smoothstep(0.35, 1.35, abs(fract(g - 0.5) - 0.5) / w);
         top = mix(top, vec3(0.80, 0.52, 0.42), line * 0.30 * smoothstep(9.5, 1.0, f) * step(0.5, g));
       } else {
         top = sheet(i) * (0.93 + 0.14 * smoothstep(40.0, 5.0, q.y)) + (noise(q * 9.0) - 0.5) * 0.018;
       }
       // the cut edge catches light where it faces the sun
-      vec2 slope = vec2(dFdx(f), -dFdy(f));
+      vec2 slope = vec2(slopes[k].x, -slopes[k].y);
       float faces = 0.5 - 0.5 * dot(normalize(slope + 1e-6), normalize(SUN));
-      float away = f * length(vec2(dFdx(p.x), dFdy(p.x))) / max(length(slope), 1e-5); // mm from the edge
+      float away = f * perPx / max(length(slope), 1e-5); // mm from the edge
       float lip = 1.0 - smoothstep(0.08, 0.30, away);
       top = mix(top, k == 0 ? vec3(1.0) : top + 0.24, lip * (0.35 + 0.65 * faces));
       col = mix(col, top, smoothstep(-aa, aa, f));

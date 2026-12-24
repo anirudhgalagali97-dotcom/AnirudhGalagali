@@ -14,13 +14,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { whenHeroReady } from "@/components/experience/lifecycle";
+import { introCovers, whenHeroReady } from "@/components/experience/lifecycle";
 import { dent } from "./dent";
 
 const HALF_W = 13; // the map spans x -13 to 13
 const Z0 = -16; // and z -16 (far) to 6 (near)
 const Z1 = 6;
 const IMPACT = 1.95; // seconds from the hero's start to the card landing (hero.tsx)
+// for phones that can't keep up (see `draw`):
+const ROUGH = 0.6; // share of the pixels' width and height drawn while something moves
+const REST = 300; // ms between pictures while nothing does: only a slow breeze runs through the lines
 
 const MAP_VERT = `#version 300 es
 in vec2 a; out vec2 v; void main(){ v = a * .5 + .5; gl_Position = vec4(a, 0., 1.); }`;
@@ -56,24 +59,40 @@ uniform highp sampler2D uMap; // phones read textures at low precision unless to
 uniform float uBuild;
 uniform vec2 uRes;
 uniform vec4 uCard; // centre and width in pixels, tilt
-uniform vec3 uDent; // hole, sag, shock wave
+uniform vec4 uDent; // hole, sag, shock wave: how far out and how high
 vec2 uvOf(vec2 p){ return vec2((p.x + ${HALF_W}.) / ${HALF_W * 2}., (p.y - (${Z0}.)) / ${Z1 - Z0}.); }
 float heightAt(vec2 p, float lod){ vec4 m = textureLod(uMap, uvOf(p), lod); return m.r + m.a; }
 // 0 = still a drawing, 1 = built: solid toward the viewer, and only where the wave has passed
 float front(vec2 p){ return uBuild * 15. - length((p - vec2(0., -.6)) * vec2(.8, 1.)); }
 float solid(vec2 p){ return smoothstep(-3.9, .5, p.y + .35 * sin(p.x * .55 + 1.)) * smoothstep(0., 2.6, front(p)); }
 // ---- the dent, on the screen itself; distances in card widths
-float cardAt(vec2 q){ // distance to the card's outline
+vec2 cardSpace(vec2 q){
   vec2 p = (q - uCard.xy) / uCard.z;
   float c = cos(uCard.w), s = sin(uCard.w);
-  p = abs(vec2(c * p.x + s * p.y, c * p.y - s * p.x)) - vec2(.5, .302) + .04;
+  return vec2(c * p.x + s * p.y, c * p.y - s * p.x);
+}
+float cardAt(vec2 q){ // distance to the card's outline
+  vec2 p = abs(cardSpace(q)) - vec2(.5, .302) + .04;
   return length(max(p, 0.)) + min(max(p.x, p.y), 0.) - .04;
 }
-float sunk(float d){ // 0 on the flat wall, about 1 at the bottom of the hole
-  float hole = 1. - smoothstep(-.012, .072, d); // no edge: it eases out into the wall
-  float x = (d - uDent.z * 1.5) * 6.;
-  float wave = uDent.z > 0. && uDent.z < 1. ? exp(-x * x) * pow(1. - uDent.z, 1.5) * .30 : 0.;
-  return uDent.x * hole * .5 + uDent.y * .5 * exp(-max(d, 0.) * 7.) - wave;
+vec2 awayFromCard(vec2 q){ // the direction in which that distance grows
+  vec2 p = cardSpace(q), e = abs(p) - vec2(.5, .302) + .04;
+  vec2 g = min(e.x, e.y) > 0. ? normalize(e) : e.x > e.y ? vec2(1., 0.) : vec2(0., 1.);
+  g *= vec2(p.x < 0. ? -1. : 1., p.y < 0. ? -1. : 1.);
+  float c = cos(uCard.w), s = sin(uCard.w);
+  return vec2(c * g.x - s * g.y, s * g.x + c * g.y);
+}
+vec2 sunk(float d){ // 0 on the flat wall, about 1 at the bottom of the hole; and how steeply that changes with d
+  float t = clamp((d + .012) / .084, 0., 1.);
+  float hole = 1. - t * t * (3. - 2. * t); // no edge: it eases out into the wall
+  float sag = uDent.y * .5 * exp(-max(d, 0.) * 7.);
+  vec2 s = vec2(uDent.x * hole * .5 + sag, -uDent.x * 3. * t * (1. - t) / .084 - (d > 0. ? 7. * sag : 0.));
+  if (uDent.w > 0.) {
+    float x = (d - uDent.z * 1.5) * 6.;
+    float wave = exp(-x * x) * uDent.w;
+    s += vec2(-wave, wave * 12. * x);
+  }
+  return s;
 }`;
 
 const VERT = `#version 300 es
@@ -89,7 +108,7 @@ void main(){
   // what sinks also shrinks toward the card, as anything further away does
   if (gl_Position.w > 0. && uDent.x + uDent.y > .001) {
     vec2 q = (gl_Position.xy / gl_Position.w * .5 + .5) * uRes;
-    q = uCard.xy + (q - uCard.xy) * (1. - .34 * sunk(cardAt(q)));
+    q = uCard.xy + (q - uCard.xy) * (1. - .34 * sunk(cardAt(q)).x);
     gl_Position.xy = (q / uRes * 2. - 1.) * gl_Position.w;
   }
 }`;
@@ -99,6 +118,8 @@ precision highp float;
 in vec2 vP; out vec4 o;
 uniform vec3 uLamp; // world x, z and strength
 uniform float uTime;
+uniform vec2 uSteps; // shadow samples, and how far apart
+uniform float uFine; // pixels here per pixel at full sharpness, so lines keep their width when there are fewer
 ${COMMON}
 const float LAYERS = 15.;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -113,33 +134,40 @@ float stroke(float f, float w, float px){ // distance to the nearest whole numbe
 void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
   vec4 m = texture(uMap, uvOf(vP));
-  float h = m.r + m.a, f = h * LAYERS, px = max(fwidth(f), 1e-4);
+  float h = m.r + m.a, f = h * LAYERS, px = max(fwidth(f) * uFine, 1e-4);
   float s = solid(vP);
   vec2 g = m.yz;
+  // most of the screen is only one of the two, so only that one is worked out
+  float built = smoothstep(.02, .62, s);
+  float lamp = exp(-dot(vP - uLamp.xy, vP - uLamp.xy) * .55) * uLamp.z;
+  float steady = smoothstep(.003, .014, px); // on a plateau a line has no clear place, so it fades
+  float fine = stroke(f, .15, px) * steady;
+  vec3 drawing = vec3(0.), model = vec3(0.);
 
   // ------------------------------------------------ the drawing: ink on midnight, warm air at the right
+  if (built < 1.) {
   float aspect = uRes.x / uRes.y;
   vec2 c = (uv - vec2(1.04, .74)) * vec2(clamp(aspect, 1.25, 1.8), 1.);
   vec3 paper = mix(vec3(.030, .055, .175), vec3(.050, .145, .440), smoothstep(-.1, 1.05, uv.x * .75 + (1. - uv.y) * .55));
   paper = mix(paper, vec3(.420, .160, .520), exp(-dot(c, c) * 3.2) * .55);
   paper = mix(paper, vec3(1., .470, .290), exp(-dot(c, c) * 13.) * .72);
   float wind = noise(vP * .55 + vec2(uTime * .10, -uTime * .04));
-  float lamp = exp(-dot(vP - uLamp.xy, vP - uLamp.xy) * .55) * uLamp.z;
-  float steady = smoothstep(.003, .014, px); // on a plateau a line has no clear place, so it fades
-  float fine = stroke(f, .15, px) * steady;
   float bold = stroke(f / 5., .55, px / 5.) * steady;
   float ink = fine * (.12 + .26 * wind * wind + .55 * lamp) + bold * (.16 + .2 * wind + .4 * lamp);
-  vec3 drawing = paper + vec3(.10, .20, .46) * lamp * .35;
+  drawing = paper + vec3(.10, .20, .46) * lamp * .35;
   drawing = mix(drawing, vec3(.62, .78, 1.), clamp(ink, 0., .9));
+  }
 
   // ------------------------------------------------ the model: stacked layers in low light from the right
+  if (built > 0.) {
   float sway = .16 * sin(uTime * .09);
   vec2 sun = normalize(vec2(.86 + sway * .3, -.50 + sway));
   float level = floor(f) / LAYERS;
   float shade = 0.;
   float jitter = hash(gl_FragCoord.xy * .71) * .5;
-  for (int i = 0; i < 9; i++) {
-    float r = .035 + .052 * (float(i) + jitter) * (1. + float(i) * .34);
+  for (float i = 0.; i < uSteps.x; i++) {
+    float r = .035 + .052 * (i + jitter) * uSteps.y * (1. + i * uSteps.y * .34);
+    if ((1.12 - level) * H < r * .92 - .015) break; // no hill is high enough to reach back from here
     float there = floor(heightAt(vP + sun * r, 0.) * LAYERS) / LAYERS;
     float over = (there - level) * H - r * .92;
     shade = max(shade, smoothstep(-.015, .060 + r * .16, over) * (1. - r * .30));
@@ -154,7 +182,7 @@ void main(){
   float t = clamp(level * 1.12, 0., 1.);
   vec3 deep = mix(vec3(.022, .050, .200), vec3(.060, .170, .560), t);
   vec3 lit = mix(vec3(.060, .220, .760), vec3(.180, .480, 1.), t);
-  vec3 model = mix(deep, lit, smoothstep(.06, .74, light));
+  model = mix(deep, lit, smoothstep(.06, .74, light));
   // where the sun lands squarely it turns from blue to rose to amber
   float warm = sunward * smoothstep(-.35, .75, uv.x + t * .35);
   model = mix(model, vec3(.640, .340, .860), smoothstep(0., .45, warm) * .60);
@@ -166,18 +194,21 @@ void main(){
   model = mix(model, mix(vec3(.30, .56, 1.), vec3(1., .80, .56), smoothstep(.2, .9, light + .2 * uv.x)), cut * smoothstep(-.1, .9, toward) * (1. - shade * .8) * .75);
   model *= 1. - cut * smoothstep(.1, -.9, toward) * .45;
   model += vec3(.10, .24, .62) * lamp * (.25 + .75 * max(0., 1. - shade)) * .55;
+  }
 
   // ------------------------------------------------ one becomes the other
-  vec3 col = mix(drawing, model, smoothstep(.02, .62, s));
+  vec3 col = mix(drawing, model, built);
   float ring = front(vP);
   col += vec3(.55, .72, 1.) * exp(-ring * ring * 1.6) * (.10 + .75 * fine) * step(uBuild, .999) * smoothstep(0., .08, uBuild);
   // the near edge falls into shade, so the last line of the headline stays clear
   col *= mix(.62, 1., smoothstep(-.05, .34, uv.y));
   // ------------------------------------------------ the dent, lit from the upper right like everything else
-  if (uDent.x + uDent.y > .001) {
-    vec2 q = gl_FragCoord.xy;
-    float d = cardAt(q), D = sunk(d), e = max(1., uCard.z * .003);
-    vec2 slope = vec2(sunk(cardAt(q + vec2(e, 0.))) - sunk(cardAt(q - vec2(e, 0.))), sunk(cardAt(q + vec2(0., e))) - sunk(cardAt(q - vec2(0., e)))) * uCard.z / (2. * e);
+  vec2 q = gl_FragCoord.xy;
+  float d = uDent.x + uDent.y > .001 ? cardAt(q) : 9.;
+  if (d < (uDent.w > 0. ? 9. : .85)) { // further out the wall lies flat
+    vec2 fall = sunk(d);
+    float D = fall.x;
+    vec2 slope = awayFromCard(q) * fall.y;
     const vec3 key = vec3(.50, .62, .60);
     float face2 = dot(normalize(vec3(slope * .13, 1.)), key) / key.z; // 1 on the flat wall
     col *= clamp(face2, .44, 1.7);
@@ -246,6 +277,7 @@ export function Landscape({ className, paused = false }: { className?: string; p
   const pausedRef = useRef(paused);
   const wakeRef = useRef<() => void>(() => {});
   const builtRef = useRef(false);
+  const slowRef = useRef(false); // a phone that can't draw every frame in full
   const [life, setLife] = useState(0); // one more each time the browser hands back a lost WebGL context
 
   useEffect(() => {
@@ -309,23 +341,32 @@ export function Landscape({ className, paused = false }: { className?: string; p
     gl.deleteBuffer(tri);
     gl.deleteProgram(mapper);
 
-    // ------------------------------------------------ the grid, lighter on phones
+    // ------------------------------------------------ the grid, lighter on phones; in columns, nearest row first,
+    // so a narrow screen draws only the columns it can see and hidden ground is skipped early
     const phone = Math.min(screen.width, screen.height) < 768;
     const COLS = phone ? 230 : 380;
     const ROWS = phone ? 220 : 320;
     const pts = new Float32Array((COLS + 1) * (ROWS + 1) * 2);
     const idx = new Uint32Array(COLS * ROWS * 6);
+    const coarse = new Uint32Array(phone ? idx.length / 4 : 0); // every other line of it
     for (let j = 0, k = 0; j <= ROWS; j++)
       for (let i = 0; i <= COLS; i++) {
         pts[k++] = mix(-HALF_W, HALF_W, i / COLS);
         pts[k++] = mix(Z0, Z1, j / ROWS);
       }
-    for (let j = 0, k = 0; j < ROWS; j++)
-      for (let i = 0; i < COLS; i++) {
+    for (let i = 0, k = 0; i < COLS; i++)
+      for (let j = ROWS - 1; j >= 0; j--) {
         const a = j * (COLS + 1) + i;
         const b = a + COLS + 1;
         idx[k++] = a; idx[k++] = b; idx[k++] = a + 1;
         idx[k++] = a + 1; idx[k++] = b; idx[k++] = b + 1;
+      }
+    for (let i = 0, k = 0; k < coarse.length; i += 2)
+      for (let j = ROWS - 2; j >= 0; j -= 2) {
+        const a = j * (COLS + 1) + i;
+        const b = a + (COLS + 1) * 2;
+        coarse[k++] = a; coarse[k++] = b; coarse[k++] = a + 2;
+        coarse[k++] = a + 2; coarse[k++] = b; coarse[k++] = b + 2;
       }
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -333,13 +374,16 @@ export function Landscape({ className, paused = false }: { className?: string; p
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const ibo = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, (idx.length + coarse.length) * 4, gl.STATIC_DRAW);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, idx);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, idx.byteLength, coarse);
 
     gl.useProgram(program);
     gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.SCISSOR_TEST);
     gl.clearColor(0.04, 0.08, 0.2, 1);
     const at = (n: string) => gl.getUniformLocation(program, n);
-    const loc = { cam: at("uCam"), res: at("uRes"), lamp: at("uLamp"), time: at("uTime"), build: at("uBuild"), card: at("uCard"), dent: at("uDent") };
+    const loc = { cam: at("uCam"), res: at("uRes"), lamp: at("uLamp"), time: at("uTime"), fine: at("uFine"), steps: at("uSteps"), build: at("uBuild"), card: at("uCard"), dent: at("uDent") };
 
     // ------------------------------------------------ state
     const done = reduced || builtRef.current ? 1 : 0;
@@ -350,10 +394,17 @@ export function Landscape({ className, paused = false }: { className?: string; p
     let last = performance.now();
     let frame = 0;
     let running = true;
+    let hidden = !done && introCovers(); // behind the loading paper one still picture is enough
     // a phone that can't keep up gets fewer pixels, once or twice, rather than a slow page
     let sharp = 1;
     let slow = 0;
     let counted = 0;
+    let rough = false;
+    let odd = false;
+    let mark = 0; // the dent as last seen
+    let movedAt = performance.now();
+    let paintedAt = 0;
+    const flight: number[] = []; // frame times while the card flies in
 
     const paint = () => {
       const aspect = canvas.width / canvas.height;
@@ -365,21 +416,35 @@ export function Landscape({ className, paused = false }: { className?: string; p
       const d: V3 = [0, 1, 2].map((i) => cam.f[i] + cam.r[i] * now.x * tan * aspect + cam.u[i] * now.y * tan) as V3;
       const reach = (0.4 - eye[1]) / Math.min(d[1], -0.05);
       gl.viewport(0, 0, canvas.width, canvas.height);
+      // About slides up over it: what that already covers isn't drawn (its corners are round, and scrolling runs a little ahead)
+      const open = scrollY < innerHeight ? Math.max(innerHeight, 480) - scrollY + 220 : Infinity;
+      const covered = Math.max(0, Math.round(canvas.height - (open * canvas.width) / Math.max(1, canvas.clientWidth)));
+      gl.scissor(0, covered, canvas.width, canvas.height - covered);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(loc.cam, false, cam.m);
       gl.uniform2f(loc.res, canvas.width, canvas.height);
       gl.uniform3f(loc.lamp, eye[0] + d[0] * reach, eye[2] + d[2] * reach, now.on);
       gl.uniform1f(loc.time, time);
+      gl.uniform1f(loc.fine, canvas.width / Math.max(1, canvas.clientWidth * Math.min(devicePixelRatio || 1, 1.5)));
       gl.uniform1f(loc.build, s.build);
       const px = canvas.width / Math.max(1, canvas.clientWidth);
       gl.uniform4f(loc.card, dent.x * px, canvas.height - dent.y * px, Math.max(1, dent.w * px), dent.tilt);
-      gl.uniform3f(loc.dent, dent.press, dent.sag, dent.wave);
-      gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
+      const swell = dent.wave > 0 && dent.wave < 1 ? 0.3 * (1 - dent.wave) ** 1.5 : 0;
+      gl.uniform4f(loc.dent, dent.press, dent.sag, dent.wave, swell);
+      gl.uniform2f(loc.steps, rough ? 5 : 9, rough ? 1.8 : 1);
+      // the furthest corner sets how wide the view can reach; the dent pulls in a little from beyond it
+      const deepest = cam.f[1] * -eye[1] + cam.f[2] * (Z0 - eye[2]);
+      const reachX = Math.min(HALF_W, (deepest * tan * aspect + Math.abs(eye[0])) * 1.35 + 0.6);
+      const step = rough ? 2 : 1;
+      const [half, perCol] = [Math.floor(COLS / 2 / step), (ROWS / step) * 6];
+      const cols = Math.min(half, Math.ceil((reachX / (HALF_W * 2 * step)) * COLS) + 1);
+      gl.drawElements(gl.TRIANGLES, cols * 2 * perCol, gl.UNSIGNED_INT, ((half - cols) * perCol + (rough ? idx.length : 0)) * 4);
     };
     const resize = () => {
-      const dpr = Math.min(devicePixelRatio || 1, 1.5) * sharp;
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      const dpr = Math.min(devicePixelRatio || 1, 1.5) * sharp * (rough ? ROUGH : 1);
+      // never past any real screen, whatever a browser makes of the layout
+      const w = Math.max(1, Math.min(4096, Math.round(canvas.clientWidth * dpr)));
+      const h = Math.max(1, Math.min(4096, Math.round(canvas.clientHeight * dpr)));
       if (canvas.width === w && canvas.height === h) return;
       canvas.width = w;
       canvas.height = h;
@@ -390,10 +455,12 @@ export function Landscape({ className, paused = false }: { className?: string; p
       const dt = Math.min(Math.max(0, t - last), 100) / 1000;
       last = t;
       time += dt;
-      if (sharp > 0.6 && s.build === 1) {
+      if (phone && !slowRef.current && s.build === 0 && t - movedAt > 250) flight.push(dt);
+      if (sharp > 0.6 && s.build === 1 && !slowRef.current) {
         if (dt > 0.03) slow++;
         if (++counted === 60) {
-          if (slow > 40) {
+          if (slow > 40 && phone) slowRef.current = true;
+          else if (slow > 40) {
             sharp *= 0.75;
             resize();
           }
@@ -404,11 +471,23 @@ export function Landscape({ className, paused = false }: { className?: string; p
       now.x += (aim.x - now.x) * k;
       now.y += (aim.y - now.y) * k;
       now.on += (aim.on - now.on) * k;
-      paint();
       frame = requestAnimationFrame(draw);
+      if (slowRef.current) {
+        const seen = dent.x + dent.y + (dent.w + dent.press + dent.sag + dent.wave) * 9;
+        if (!builtRef.current || Math.abs(seen - mark) > 0.02) movedAt = t;
+        mark = seen;
+        const moving = t - movedAt < 350;
+        if (!moving && !rough && t - paintedAt < REST) return;
+        if (moving !== rough) {
+          rough = moving;
+          resize();
+        } else if (builtRef.current && (odd = !odd)) return; // on a flip the card comes first, the wall every other frame
+      }
+      paintedAt = t;
+      paint();
     };
     const wake = () => {
-      if (frame || !running || reduced) return;
+      if (frame || !running || reduced || hidden) return;
       last = performance.now();
       frame = requestAnimationFrame(draw);
     };
@@ -429,6 +508,21 @@ export function Landscape({ className, paused = false }: { className?: string; p
     ro.observe(canvas);
     resize();
     paint();
+    if (phone && !done) {
+      // once the first picture is through (it also compiles), time one more: reading a pixel waits for it
+      const first = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const time = () => {
+        if (!running || !hidden || !first || gl.isContextLost()) return; // the flight tells instead
+        if (gl.getSyncParameter(first, gl.SYNC_STATUS) !== gl.SIGNALED) return void setTimeout(time, 30);
+        gl.deleteSync(first);
+        const from = performance.now();
+        paint();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        slowRef.current = performance.now() - from > 16;
+      };
+      setTimeout(time, 30);
+    }
     wake();
     if (reduced) dent.changed = () => !pausedRef.current && paint();
     canvas.style.opacity = "1";
@@ -437,9 +531,16 @@ export function Landscape({ className, paused = false }: { className?: string; p
     const stopWait = done
       ? () => {}
       : whenHeroReady(() => {
+          hidden = false;
+          movedAt = performance.now();
+          wake();
           tl = gsap
             .timeline()
             .to(s, { tip: 1, duration: 3.1, ease: "power2.inOut" }, IMPACT - 1.3)
+            .add(() => {
+              // the landing is the heaviest moment, so by then it is decided how much this phone can do
+              if (flight.length > 8 && flight.sort((a, b) => a - b)[flight.length >> 1] > 0.022) slowRef.current = true;
+            }, IMPACT - 0.02)
             .to(s, { build: 1, duration: 2.6, ease: "power2.out" }, IMPACT)
             .add(() => void (builtRef.current = true));
         });

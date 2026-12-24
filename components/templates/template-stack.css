@@ -1,0 +1,17 @@
+/* the pile of designs on /work/website-development; --i runs from -2 to 2 */
+.pile { position: absolute; inset: 0; background: linear-gradient(150deg, #dcebfb, #f6e6d2); }
+.pile__card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56%;
+  overflow: hidden;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(11, 27, 51, 0.08), 0 14px 26px -14px rgba(11, 27, 51, 0.6);
+  transform: translate(-50%, -50%) translate(calc(var(--i) * 9%), calc(var(--i) * 7%)) rotate(calc(var(--i) * 4deg));
+  transition: transform 0.9s var(--ease-out-expo);
+}
+.pile__card img { display: block; width: 100%; height: auto; }
+@media (hover: hover) {
+  .proj__head:hover .pile__card { transform: translate(-50%, -50%) translate(calc(var(--i) * 21%), calc(var(--i) * var(--i) * 5% - 10%)) rotate(calc(var(--i) * 7deg)); }
+}

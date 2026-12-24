@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Plus } from "lucide-react";
 import { useReveals } from "@/components/motion/use-reveals";
 import { Atmosphere } from "@/components/motion/atmosphere";
 import { Career } from "@/components/home/career";
@@ -14,7 +14,7 @@ import { Toolbox } from "@/components/home/toolbox";
 import { WorkLayers } from "@/components/home/work-layers";
 import { ScrollText } from "@/components/ui/text-scroll-animation";
 import { SectionLabel } from "@/components/site-layout";
-import { whenPageReady } from "@/components/experience/lifecycle";
+import { whenBelowReady } from "@/components/experience/lifecycle";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger);
 
@@ -31,21 +31,34 @@ const MINDSET =
 
 const FACTS = [
   ["Based in", "Bengaluru, India"],
-  ["Role", "Full-Stack, AI & Automation"],
+  ["Role", "Full-Stack, AI, Automation & QA"],
   ["Builds", "Websites, apps, AI & workflows"],
   ["Works with", "Startups, founders & businesses"],
 ];
 
-const CAPABILITIES = [
+const CAPABILITIES: { title: string; body: string; tags: string[]; qa?: { title: string; body: string } }[] = [
   {
     title: "Web Design & Development",
     body: "Modern, responsive business websites, landing pages, custom dashboards and web applications with sharp UI/UX implementation and frontend engineering.",
     tags: ["React", "TypeScript", "Tailwind CSS", "UI/UX"],
   },
   {
-    title: "Software & App Development",
-    body: "Custom web applications, SaaS products, API integrations, Python and FastAPI backends, and clean database-driven application workflows.",
-    tags: ["Python", "FastAPI", "SaaS & APIs", "Databases"],
+    title: "Software Development",
+    body: "Desktop software, SaaS products, API integrations, Python and FastAPI backends, and clean database-driven workflows.",
+    tags: ["Python", "FastAPI", "Electron", "SaaS & APIs", "Databases"],
+    qa: {
+      title: "Software QA",
+      body: "Three years as a Software Test Engineer, automating regression tests and checking 4G LTE systems end to end. I bring the same care to every build, so problems are found before customers see them.",
+    },
+  },
+  {
+    title: "App Development",
+    body: "Mobile apps from first sketch to a working build: friendly design, sign-in, notifications, and data that still works when the internet doesn’t.",
+    tags: ["React Native", "Expo", "Android", "Supabase"],
+    qa: {
+      title: "App QA",
+      body: "The same tester’s eye on every screen: real-phone testing, different screen sizes, slow or no internet, and a full re-check before each release.",
+    },
   },
   {
     title: "AI Development",
@@ -75,7 +88,7 @@ export function About() {
     if (!el) return;
     const reduced = document.documentElement.classList.contains("reduced");
     let ctx: gsap.Context | null = null;
-    const stop = whenPageReady(() => {
+    const stop = whenBelowReady(() => {
       ctx = gsap.context(() => {
         if (reduced) return;
         gsap.fromTo(
@@ -222,13 +235,13 @@ export function About() {
           </div>
 
           {/* ---------------------------------------------------------------- capabilities */}
-          <div className="mt-28 sm:mt-44" data-nav-section="What I build" data-air="wind">
+          <div className="mt-28 sm:mt-44" data-nav-section="What I do" data-air="wind">
             <div className="flex items-end justify-between gap-6">
               <h3 className="display text-[clamp(2.6rem,7vw,6.5rem)]">
-                <ScrollText text="What I build" />
+                <ScrollText text="What I do" />
               </h3>
               <p className="cap-hint label mb-3 hidden max-w-[22em] text-right leading-[1.6] text-[var(--muted)] md:block" data-fade>
-                Five disciplines, one person. Hover a row for the detail.
+                Six disciplines, one person. Hover a row for the detail.
               </p>
             </div>
             <ul className="mt-10 border-t border-[var(--night)]">
@@ -241,7 +254,7 @@ export function About() {
                         <CapabilityGlyph index={i} />
                       </span>
                       <p className="cap-title text-[clamp(1.9rem,4.6vw,4rem)] font-semibold leading-none tracking-[-0.045em]">
-                        {c.title}
+                        {c.title} {c.qa && <span className="cap-qa-tag">+ QA</span>}
                       </p>
                       <div className="cap-body">
                         <div>
@@ -254,6 +267,14 @@ export function About() {
                                 </li>
                               ))}
                             </ul>
+                            {c.qa && (
+                              <div className="cap-qa">
+                                <Check size={18} strokeWidth={2.4} aria-hidden="true" />
+                                <p>
+                                  <b>{c.qa.title}</b> {c.qa.body}
+                                </p>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

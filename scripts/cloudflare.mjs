@@ -7,6 +7,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import { writeLegacyCss } from "./legacy-css.mjs";
 
 const ZIP = "cloudflare-site.zip";
 const env = {
@@ -19,6 +20,7 @@ const env = {
 rmSync("out", { recursive: true, force: true });
 rmSync(ZIP, { force: true });
 execSync("npx next build", { stdio: "inherit", env });
+writeLegacyCss("out");
 // Windows' own tar writes zips; the one in Git Bash can't
 const tar = process.platform === "win32" ? path.join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
 execFileSync(tar, ["-a", "-c", "-f", path.resolve(ZIP), "-C", "out", ...readdirSync("out")], { stdio: "inherit" });

@@ -204,7 +204,7 @@ export function WorkLayers() {
                       </clipPath>
                     </svg>
                     <span className="layer__view" style={{ clipPath: `url(#layer-hole-${i})` }}>
-                      {near && <ProjectVisual id={d.projects[0].id} compact />}
+                      {near && <ProjectVisual id={d.cover ?? d.projects[0].id} compact />}
                       <svg className="layer__cut" viewBox="0 0 100 100" preserveAspectRatio="none">
                         <Shade d={hole} move="translate(0 0.8)" />
                       </svg>

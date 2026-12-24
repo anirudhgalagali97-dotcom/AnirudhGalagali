@@ -4,7 +4,7 @@ import { useEffect, type RefObject } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { whenPageReady } from "@/components/experience/lifecycle";
+import { whenBelowReady } from "@/components/experience/lifecycle";
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -28,7 +28,7 @@ export function useReveals(scope: RefObject<HTMLElement | null>, deps: unknown[]
     const splits: SplitText[] = [];
     let disposed = false;
 
-    const stop = whenPageReady(() => {
+    const stop = whenBelowReady(() => {
       ctx = gsap.context(() => {
         const q = <T extends Element = HTMLElement>(s: string) => Array.from(root.querySelectorAll<T & HTMLElement>(s));
 

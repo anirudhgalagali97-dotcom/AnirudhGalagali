@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { backFrag, frontFrag } from "./card-faces";
+import { backFrag, CUTS, cutsFrag, frontFrag } from "./card-faces";
 import { dent, liftDent } from "./dent";
 import { BUTTON_BLEED, paintButton, type CardArt, type CardButton } from "./card-textures";
 
@@ -83,17 +83,19 @@ const GROUND = { w: 4.8, h: 4 }; // in card widths
 const shadowFrag = /* glsl */ `
   uniform float uA;
   uniform float uHeight;
+  uniform vec2 uPart; // how much of the ground this plane covers
   varying vec2 vUv;
   float box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
   }
   void main() {
-    vec2 p = (vUv - 0.5) * vec2(${GROUND.w.toFixed(1)}, ${GROUND.h.toFixed(1)});
+    vec2 at = (vUv - 0.5) * uPart;
+    vec2 p = at * vec2(${GROUND.w.toFixed(1)}, ${GROUND.h.toFixed(1)});
     float blur = mix(0.07, 0.34, uHeight);
     vec2 drop = vec2(-0.02, -0.03) - vec2(0.52, 0.5) * uHeight;
     float shade = 1.0 - smoothstep(-blur, blur, box(p - drop, vec2(0.5, 0.302) * (1.0 + 0.85 * uHeight), 0.06 + 0.2 * uHeight));
-    float edge = smoothstep(0.5, 0.36, max(abs(vUv.x - 0.5), abs(vUv.y - 0.5)));
+    float edge = smoothstep(0.5, 0.36, max(abs(at.x), abs(at.y)));
     gl_FragColor = vec4(0.004, 0.012, 0.05, shade * 0.5 * uA * edge);
   }
 `;
@@ -302,6 +304,8 @@ export class CardStage {
   private particles: THREE.Points;
   private sheens: THREE.ShaderMaterial[] = [];
   private textures: THREE.Texture[] = [];
+  private cuts: THREE.WebGLRenderTarget[] = [];
+  private canvas: HTMLCanvasElement;
   private disposed = false;
   private disposables: { dispose: () => void }[] = [];
   private last = 0;
@@ -331,6 +335,7 @@ export class CardStage {
     renderer.setClearColor(0x000000, 0);
     renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // error checks force blocking compiles
     this.renderer = renderer;
+    this.canvas = canvas;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
@@ -394,7 +399,12 @@ export class CardStage {
       return m;
     };
     const { x, y, w, h } = art.portrait.box;
-    const frontMat = face(frontFrag, { uMap: { value: frontTex }, uPortrait: { value: portraitTex }, uBox: { value: new THREE.Vector4(x, y, w, h) } });
+    this.paintCuts();
+    // phones may drop the context while the app is in the background; what was drawn into a texture is gone then
+    canvas.addEventListener("webglcontextrestored", this.paintCuts);
+    const [cuts, cutsDeep] = this.cuts;
+    const frontMat = face(frontFrag, { uCuts: { value: cuts?.texture }, uCutsDeep: { value: cutsDeep?.texture }, uMap: { value: frontTex }, uPortrait: { value: portraitTex }, uBox: { value: new THREE.Vector4(x, y, w, h) } });
+    if (cuts) frontMat.defines = { CUTS: "" };
     const backMat = face(backFrag, { uMap: { value: backTex } });
     const z = DEPTH / 2;
     const front = new THREE.Mesh(faceGeo, frontMat);
@@ -480,6 +490,7 @@ export class CardStage {
     this.shadow = plane(GROUND.w, GROUND.h, shadowFrag, {
       uA: { value: 1 },
       uHeight: { value: 0 },
+      uPart: { value: new THREE.Vector2(1, 1) },
     });
     (this.shadow.material as THREE.ShaderMaterial).vertexShader = groundVert;
     this.shadow.position.z = -0.12;
@@ -560,6 +571,37 @@ export class CardStage {
     this.scene.add(this.particles);
     this.disposables.push(pg, pm);
   }
+
+  /** Paints the edges of the card's cut sheets into textures (see card-faces.ts). */
+  private paintCuts = () => {
+    const r = this.renderer;
+    if (this.disposed || !(r.extensions.has("EXT_color_buffer_float") || r.extensions.has("EXT_color_buffer_half_float"))) return;
+    if (!this.cuts.length) {
+      for (let i = 0; i < 2; i++) {
+        const t = new THREE.WebGLRenderTarget(CUTS.w * CUTS.px, CUTS.h * CUTS.px, { type: THREE.HalfFloatType, depthBuffer: false });
+        this.cuts.push(t);
+        this.disposables.push(t);
+      }
+    }
+    const geo = new THREE.PlaneGeometry(2, 2);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: cutsFrag,
+      uniforms: { uFirst: { value: 0 } },
+      depthTest: false,
+      blending: THREE.NoBlending,
+    });
+    const quad = new THREE.Mesh(geo, mat);
+    quad.frustumCulled = false;
+    this.cuts.forEach((t, i) => {
+      mat.uniforms.uFirst.value = i * 4;
+      r.setRenderTarget(t);
+      r.render(quad, this.camera);
+    });
+    r.setRenderTarget(null);
+    geo.dispose();
+    mat.dispose();
+  };
 
   /** Compiles shaders off the main thread and uploads textures one per task, so nothing hitches on reveal. */
   async warm() {
@@ -755,7 +797,9 @@ export class CardStage {
     }
 
     // ---- atmosphere
-    (this.halo.material as THREE.ShaderMaterial).uniforms.uIntensity.value = 0.4 * (1 - s.shadow) * (1 - scroll); // lights the flight, gone at rest so it never hazes the headline
+    const glow = 0.4 * (1 - s.shadow) * (1 - scroll);
+    this.halo.visible = glow > 0;
+    (this.halo.material as THREE.ShaderMaterial).uniforms.uIntensity.value = glow; // lights the flight, gone at rest so it never hazes the headline
     this.updateShadow(dt, scroll);
     for (const m of this.faces) {
       m.uniforms.uLight.value = s.light;
@@ -816,7 +860,13 @@ export class CardStage {
 
     const u = (this.shadow.material as THREE.ShaderMaterial).uniforms;
     u.uA.value = s.shadow * (1 - scroll) * (1 - 0.7 * Math.min(1, this.press.at)) * (1 - turn);
-    u.uHeight.value = Math.min(1, Math.max(0, s.cardZ / 5.5));
+    const height = Math.min(1, Math.max(0, s.cardZ / 5.5));
+    u.uHeight.value = height;
+    // only as large as the shadow is right now, so a card at rest doesn't blend the whole screen every frame
+    const part = u.uPart.value as THREE.Vector2;
+    part.set(Math.min(1, (0.6 + 1.23 * height) / (GROUND.w / 2)), Math.min(1, (0.41 + 1.04 * height) / (GROUND.h / 2)));
+    this.shadow.scale.set(part.x, part.y, 1);
+    this.shadow.visible = u.uA.value > 0.001;
 
     // gone as soon as the card lifts: on a flip, a scroll or a hover
     const rim = Math.min(1, Math.max(0, this.press.at)) * Math.max(0, 1 - turn * 4) * Math.max(0, 1 - scroll * 5) * (1 - 0.6 * Math.min(1, Math.max(0, hover)));
@@ -837,6 +887,7 @@ export class CardStage {
   dispose() {
     this.disposed = true;
     this.stop();
+    this.canvas.removeEventListener("webglcontextrestored", this.paintCuts);
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

@@ -35,6 +35,19 @@ export function SoftwareCover({ large }: { large: boolean }) {
   );
 }
 
+/** One website, on a laptop screen and a phone. */
+export function SiteCover({ site, large }: { site: "ntb" | "fzsite"; large: boolean }) {
+  return (
+    <div className={`shot-cover shot-cover--site is-${site}`}>
+      <div className="shot-window">
+        <Image src={`/work/${site}-hero.webp`} alt="" width={1800} height={1125} sizes={large ? "80vw" : "420px"} />
+      </div>
+      <Phone src={`/work/${site}-mobile.webp`} sizes={large ? "(max-width: 640px) 30vw, 20vw" : "120px"} />
+    </div>
+  );
+}
+
+/** Both websites together: the picture for website work in the lists. */
 export function WebsitesCover({ large }: { large: boolean }) {
   const sizes = large ? "70vw" : "370px";
   return (

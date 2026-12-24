@@ -47,8 +47,10 @@ export const viewport: Viewport = {
 // Runs before paint: marks JS as available (so reveal-targets start hidden instead of
 // flashing) and skips the intro for reduced motion, repeat visits and pages other than home.
 // The intro's letters are plain CSS, so they begin here without waiting for the app.
+// Browsers from before 2022 get the styles in older terms (scripts/legacy-css.mjs).
 // If the app never starts (blocked or failed scripts), the content is shown as plain HTML.
 const BOOT = `(function(){var d=document.documentElement,c=d.classList,s=0;c.add('js');
+if(!(window.CSSLayerBlockRule&&CSS.supports('height','1svh')))document.write('<link rel="stylesheet" href="/legacy.css">');
 var r=matchMedia('(prefers-reduced-motion: reduce)').matches;if(r)c.add('reduced');
 try{s=sessionStorage.getItem('ag-intro')==='1'}catch(e){}
 if(r||s||location.pathname!=='/')c.add('intro-seen','intro-done');

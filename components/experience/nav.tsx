@@ -15,7 +15,7 @@ function crumbsFor(pathname: string, section: string): Crumb[] {
   if (pathname === "/") return section ? [{ text: section }] : [];
   if (pathname === "/work") return [{ text: "Work" }];
   if (pathname === "/contact") return [{ text: "Contact" }];
-  if (pathname === "/templates") return [{ text: "Work", href: "/work" }, { text: "Templates" }];
+  if (pathname === "/templates") return [{ text: "Work", href: "/work" }, { text: "Website Development", href: "/work/website-development" }, { text: "Templates" }];
   const discipline = DISCIPLINES.find((d) => pathname === `/work/${d.id}`);
   return discipline ? [{ text: "Work", href: "/work" }, { text: discipline.title }] : [{ text: "Not found" }];
 }

@@ -22,10 +22,22 @@ const GLYPHS = [
     <rect className="glyph__build glyph__build--blue" style={{ animationDelay: ".46s" }} x="72" y="56" width="20" height="9" rx="4.5" />
   </g>,
   // software: layers that settle onto each other
-  <g key="app">
+  <g key="software">
     <path className="glyph__layer" style={{ animationDelay: ".3s" }} d="M66 44l38 14-38 14-38-14z" />
     <path className="glyph__layer" style={{ animationDelay: ".15s" }} d="M66 28l38 14-38 14-38-14z" />
     <path className="glyph__layer glyph__layer--blue" d="M66 12l38 14-38 14-38-14z" />
+  </g>,
+  // app: a phone filling up, then passing its check
+  <g key="app">
+    <rect {...line} x="43" y="3" width="46" height="78" rx="10" />
+    <path {...line} d="M60 10h12" />
+    <rect className="glyph__build" style={{ animationDelay: "0s" }} x="51" y="18" width="30" height="20" rx="4" />
+    <path className="glyph__build" style={{ animationDelay: ".18s" }} d="M52 47h28" />
+    <path className="glyph__build" style={{ animationDelay: ".3s" }} d="M52 55h18" />
+    <g className="glyph__build" style={{ animationDelay: ".6s" }}>
+      <circle cx="89" cy="66" r="11" fill="var(--blue)" stroke="var(--blue)" />
+      <path d="M84 66l3.6 3.6 6.6-7" stroke="#fff" strokeWidth="2" />
+    </g>
   </g>,
   // AI: signals crossing a small network
   <g key="ai">

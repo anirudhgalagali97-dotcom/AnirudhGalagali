@@ -8,7 +8,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { animate, motion, useMotionValue, useTransform, type MotionValue } from "motion/react";
-import { whenPageReady } from "@/components/experience/lifecycle";
+import { whenBelowReady } from "@/components/experience/lifecycle";
 import { cn } from "@/lib/utils";
 
 type CharacterProps = {
@@ -115,7 +115,7 @@ function useAssembly(ref: RefObject<HTMLElement | null>, { from, to, onLoad }: {
     addEventListener("scroll", update, { passive: true });
     addEventListener("resize", update);
     let run: { stop: () => void } | undefined;
-    const stop = whenPageReady(() => {
+    const stop = whenBelowReady(() => {
       setReady(true);
       if (!onLoad) return;
       run = animate(0, 1, {

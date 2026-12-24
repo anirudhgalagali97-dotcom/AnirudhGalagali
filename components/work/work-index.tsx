@@ -116,7 +116,7 @@ export default function WorkIndex() {
                 <span className="label col-span-12 text-[var(--muted)] md:col-span-1">0{i + 1}</span>
 
                 <div className="col-span-12 aspect-[16/10] overflow-hidden rounded-[20px] md:hidden">
-                  <ProjectVisual id={d.projects[0].id} compact />
+                  <ProjectVisual id={d.cover ?? d.projects[0].id} compact />
                 </div>
 
                 <span className="work-title col-span-12 text-[clamp(2.1rem,5.2vw,4.9rem)] font-semibold leading-[0.95] tracking-[-0.05em] md:col-span-7">
@@ -144,7 +144,7 @@ export default function WorkIndex() {
             className="trail-item"
             data-active={active === i}
           >
-            <ProjectVisual id={d.projects[0].id} compact />
+            <ProjectVisual id={d.cover ?? d.projects[0].id} compact />
           </div>
         ))}
       </div>

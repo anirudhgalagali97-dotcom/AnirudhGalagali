@@ -207,45 +207,44 @@ const PROJECTS: ProjectData[] = [
   },
   {
     id: "nimmatechbro-web",
-    title: "NimmaTechBro & Fridzo",
-    tagline: "Two websites with their own character: a creator brand and an app launch",
+    title: "NimmaTechBro",
+    tagline: "The home of a creator who explains AI tools simply, led by a 3D character who waves hello",
     role: "Web Designer & Frontend Engineer",
-    status: "Brand Site · App Launch Site",
+    status: "Creator Brand Site",
     contribution:
-      "Design, 3D, motion and the complete frontend build for both sites, plus the waitlist behind the Fridzo site.",
+      "The whole site: the idea, design, 3D, motion and sound, and the complete frontend build.",
     image: "/work/ntb-hero.webp",
     accent: "#2563eb",
     accentBg: "rgba(37, 99, 235, 0.08)",
     accentBorder: "rgba(37, 99, 235, 0.25)",
     glow: "rgba(37, 99, 235, 0.35)",
     summary:
-      "NimmaTechBro is the home of a Bengaluru creator who explains AI tools simply. Fridzo’s site introduces the kitchen app and collects its waitlist. Each one tells its story through scrolling.",
+      "NimmaTechBro is a Bengaluru creator who shows AI tools that save real hours and explains them simply. His site brings the reels, the free guides and the shop together in one place that feels like him.",
     challenge:
-      "Creator pages and app landing pages tend to look the same. These two needed to feel like their subject within seconds: one a character you want to follow, the other food you can almost pick up.",
+      "Most creator pages are a photo and a list of links. This one had to feel like a person within seconds, someone you’d want to follow, and still lead visitors to the reels and guides.",
     solution:
-      "For NimmaTechBro, a character who waves and puts on his headphones as you scroll, a turning ribbon of reels and a desk of free guides you can drag around. For Fridzo, floating food, a phone that walks through the app, and a tomato that ripens day by day.",
+      "A character who waves, then puts on his headphones as you scroll. After him come a turning ribbon of the most watched reels and a desk of free guides you can pick up and drag around.",
     metrics: [
-      { value: "2", label: "Websites", hint: "Designed and built from scratch" },
-      { value: "3D", label: "Interactive scenes", hint: "Three.js, moved by scroll and cursor" },
-      { value: "Mobile", label: "Own phone layouts", hint: "Rearranged for small screens" },
+      { value: "3D", label: "Character and reels", hint: "Three.js, moved by scroll and cursor" },
+      { value: "Drag", label: "Free guides on a desk", hint: "Pick one up and look around" },
+      { value: "Mobile", label: "Its own phone layout", hint: "Rearranged for small screens" },
     ],
     highlights: [
-      "NimmaTechBro: a scroll-controlled character intro that plays forwards and backwards",
-      "NimmaTechBro: a 3D ribbon of reels and a desk of guides you can pick up",
-      "Fridzo: a freshness clock that turns the page from green to red",
-      "Fridzo: a working waitlist with unsubscribe",
+      "A character intro controlled by your scroll, playing forwards and backwards",
+      "The most watched reels on a 3D ribbon that turns as you move",
+      "A desk of free guides you can pick up and drag",
+      "Small sounds, and a calmer version for people who prefer less motion",
     ],
-    tech: ["Three.js", "GSAP", "Lenis", "TypeScript", "Vite", "Supabase"],
+    tech: ["Three.js", "GSAP", "Lenis", "TypeScript", "Vite"],
     architecture: [
-      "NimmaTechBro: TypeScript and Vite, with Three.js for the hero and GSAP for every transition",
-      "Fridzo site: Hand-written HTML, CSS and JavaScript with GSAP and Three.js, hosted on Cloudflare Pages",
-      "Waitlist: The Fridzo form saves sign-ups through a Supabase function",
+      "Build: TypeScript and Vite, with no page framework",
+      "3D: Three.js draws the hero and the ribbon of reels",
       "Motion: Lenis smooth scrolling tied to GSAP scroll timelines",
+      "Loading: The page appears even if a script fails to start",
     ],
-    link: { href: "https://fridzo.pages.dev", label: "Visit the live Fridzo site" },
     gallery: [
       {
-        title: "NimmaTechBro",
+        title: "On desktop",
         note: "Captured from the finished build.",
         kind: "screen",
         shots: [
@@ -255,7 +254,59 @@ const PROJECTS: ProjectData[] = [
         ],
       },
       {
-        title: "Fridzo",
+        title: "On mobile",
+        note: "The same site on a phone.",
+        kind: "phone",
+        shots: [
+          { ...phone("ntb-mobile", "NimmaTechBro home page on a phone", "The opening"), height: 1558 },
+          { ...phone("ntb-mobile-reels", "Most watched reels on a phone", "Most watched reels"), height: 1558 },
+          { ...phone("ntb-mobile-tools", "A stack of free guides on a phone", "The desk of free guides"), height: 1558 },
+          { ...phone("ntb-mobile-contact", "Contact page as a chat with quick replies", "Contact, as a short chat"), height: 1558 },
+        ],
+      },
+    ],
+  },
+  {
+    id: "fridzo-web",
+    title: "Fridzo",
+    tagline: "The launch site for the kitchen app, with food you can move and a tomato that ripens as you scroll",
+    role: "Web Designer & Frontend Engineer",
+    status: "App Launch Site · Live",
+    contribution:
+      "Design, 3D, motion and the complete frontend build, plus the waitlist behind it.",
+    image: "/work/fzsite-hero.webp",
+    accent: "#c8321f",
+    accentBg: "rgba(200, 50, 31, 0.08)",
+    accentBorder: "rgba(200, 50, 31, 0.25)",
+    glow: "rgba(200, 50, 31, 0.35)",
+    summary:
+      "Fridzo’s website introduces the kitchen app before it launches. It shows why food gets wasted, walks through the app, and collects a waitlist, all told through scrolling.",
+    challenge:
+      "App landing pages tend to look the same: a phone, three features and a button. This one had to make people think of their own kitchen first, with food that looks close enough to pick up.",
+    solution:
+      "Floating food you can move, a phone that walks through the app step by step, and a freshness clock where a tomato ripens day by day while the page turns from green to red.",
+    metrics: [
+      { value: "3D", label: "Food you can move", hint: "It floats, and reacts to your cursor or tap" },
+      { value: "3", label: "Stages of freshness", hint: "Fresh, this week and use today" },
+      { value: "Live", label: "Working waitlist", hint: "With unsubscribe built in" },
+    ],
+    highlights: [
+      "An opening where food floats around the headline and moves when you touch it",
+      "A phone that explains the app one step at a time as you scroll",
+      "A freshness clock that turns the page from green to red",
+      "A guide to where each food keeps best: shelf, fridge or freezer",
+    ],
+    tech: ["HTML", "CSS", "JavaScript", "Three.js", "GSAP", "Lenis", "Supabase"],
+    architecture: [
+      "Build: Hand-written HTML, CSS and JavaScript, hosted on Cloudflare Pages",
+      "3D: Three.js for the floating food",
+      "Motion: Lenis smooth scrolling tied to GSAP scroll timelines",
+      "Waitlist: The form saves sign-ups through a Supabase function",
+    ],
+    link: { href: "https://fridzo.pages.dev", label: "Visit the live site" },
+    gallery: [
+      {
+        title: "On desktop",
         note: "Captured from the live site at fridzo.pages.dev.",
         kind: "screen",
         shots: [
@@ -266,11 +317,13 @@ const PROJECTS: ProjectData[] = [
       },
       {
         title: "On mobile",
-        note: "The same two sites on a phone.",
+        note: "The same site on a phone.",
         kind: "phone",
         shots: [
-          { ...phone("ntb-mobile", "NimmaTechBro home page on a phone", "NimmaTechBro"), height: 1558 },
-          { ...phone("fzsite-mobile", "Fridzo home page on a phone", "Fridzo"), height: 1558 },
+          { ...phone("fzsite-mobile", "Fridzo home page on a phone", "The opening"), height: 1558 },
+          { ...phone("fzsite-mobile-clock", "Fridzo freshness clock on a phone, with green tomatoes card for Monday", "The freshness clock"), height: 1558 },
+          { ...phone("fzsite-mobile-storage", "Where to keep tomatoes: shelf, fridge or freezer", "Where each food keeps best"), height: 1558 },
+          { ...phone("fzsite-mobile-guide", "Fridzo food guide with mango, paneer, avocado and more", "The food guide"), height: 1558 },
         ],
       },
     ],
@@ -327,8 +380,12 @@ export interface Discipline {
   line: string;
   /** On Home: the three tools that say the most. */
   tools: string[];
+  /** The picture in the lists, if not the first project’s: an id for `ProjectVisual`. */
+  cover?: string;
   /** The first one lends its picture and colour to the lists. */
   projects: ProjectData[];
+  /** Adds a row that leads to the gallery at /templates. */
+  templates?: boolean;
 }
 
 /** What /work and the Home cards list. To add a project: write it above, then name it here. */
@@ -336,7 +393,7 @@ export const DISCIPLINES: Discipline[] = [
   { id: "app-development", title: "App Development", stack: ["React Native", "Expo", "TypeScript", "Supabase"], line: "A kitchen app that tells your household what to use before it spoils", tools: ["React Native", "Expo", "Supabase"], projects: pick("fridzo") },
   { id: "automation", title: "Automation", stack: ["n8n", "WhatsApp API", "Webhooks", "Razorpay"], line: "Takes orders on WhatsApp, collects payment and sends the receipt", tools: ["n8n", "WhatsApp API", "Razorpay"], projects: pick("cattleco") },
   { id: "software-engineering", title: "Software Engineering", stack: ["Electron", "React", "TypeScript", "SQLite"], line: "Reads a lab testing machine live and prints the certificate", tools: ["Electron", "React", "SQLite"], projects: pick("shreyas-instrument") },
-  { id: "website-development", title: "Website Development", stack: ["Three.js", "GSAP", "TypeScript", "Vite"], line: "A creator’s home and an app launch, each with its own character", tools: ["Three.js", "GSAP", "Vite"], projects: pick("nimmatechbro-web") },
+  { id: "website-development", title: "Website Development", stack: ["Three.js", "GSAP", "TypeScript", "Vite"], line: "A creator’s home and an app launch, each with its own character", tools: ["Three.js", "GSAP", "Vite"], cover: "websites", projects: pick("nimmatechbro-web", "fridzo-web"), templates: true },
   { id: "ai-development", title: "AI Development", stack: ["Python", "FastAPI", "Ollama", "Llama 3.1"], line: "Explains your saved GitHub projects, using AI on your own computer", tools: ["Python", "FastAPI", "Llama 3.1"], projects: pick("starscope") },
 ];
 

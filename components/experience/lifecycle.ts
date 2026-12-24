@@ -42,6 +42,9 @@ export function finishIntro() {
   window.dispatchEvent(new Event(DONE));
 }
 
+/** The loading screen is still opaque: nothing behind it needs drawing. */
+export const introCovers = () => !introDone() && !flags().__agRevealed;
+
 export function lowerCurtain() {
   flags().__agCurtain = true;
 }
@@ -78,6 +81,33 @@ function when(ready: () => boolean, events: string[], cb: () => void) {
 
 /** Runs once the page is visible: intro finished and no curtain covering it. */
 export const whenPageReady = (cb: () => void) => when(() => introDone() && !flags().__agCurtain, [DONE, CURTAIN], cb);
+
+/**
+ * Like `whenPageReady`, for what waits below the fold. On Home the card is still flying in at that moment:
+ * leave it the whole machine until it has landed, or until the visitor moves on.
+ */
+export function whenBelowReady(cb: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = () => {
+    clearTimeout(timer);
+    removeEventListener("scroll", begin);
+    removeEventListener("touchstart", begin);
+  };
+  const begin = () => {
+    off();
+    cb();
+  };
+  const stop = whenPageReady(() => {
+    if (location.pathname !== "/" || scrollY > 10) return cb();
+    addEventListener("scroll", begin, { passive: true });
+    addEventListener("touchstart", begin, { passive: true });
+    timer = setTimeout(begin, 4600);
+  });
+  return () => {
+    stop();
+    off();
+  };
+}
 
 /** Like `whenPageReady`, but starts while the intro veil is still lifting (home hero). */
 export const whenHeroReady = (cb: () => void) =>

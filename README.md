@@ -28,6 +28,10 @@ npm run build:cloudflare   # writes cloudflare-site.zip
 
 Upload the zip in the Cloudflare dashboard, on the aarnalabs account: Workers & Pages > `anirudh-galagali` > Create deployment. This build is plain files (`STATIC_SITE` in `next.config.mjs`), so the contact form opens the visitor's mail app; the endpoint in `app/api/contact/route.server.ts` only runs on a Next.js host such as Vercel. For another address, set `NEXT_PUBLIC_SITE_URL` first.
 
+The same command writes `out/legacy.css` (`scripts/legacy-css.mjs`), a copy of the styles that only browsers from before 2022 load.
+
+The template gallery (`/templates`, reached from Work > Website Development) comes from the `brandless-templates` folder. After changing a template there, run `node scripts/import-templates.mjs`; it replaces `public/templates` and `lib/templates.data.json`.
+
 ## Where things live
 
 | Path | What |
@@ -64,4 +68,5 @@ Upload the zip in the Cloudflare dashboard, on the aarnalabs account: Workers & 
 - The cursor (`components/experience/cursor.tsx`) is the wordmark's blue dot. `data-cursor-label="…"` opens the dot into a pill with that word inside; `data-cursor="quiet"` keeps it out of the way of elements with their own hover. Quick movement draws a thin contrail (`TRAIL`). Only in the Toolbox (`data-cursor-tools`) does it shake loose the AI tool logos in `public/tools/` instead (from Lobe Icons, MIT; list in `TOOLS`). Touch and reduced motion use the normal pointer.
 - The page goes from the hero's landscape to morning paper, the landscape again behind the Toolbox, dusk, then night. `data-air="morning|calm|wind|dusk"` on a block sets the background's mood while it holds the screen. The paper and night backgrounds share one WebGL context and the landscape has its own; all draw only while visible and fall back to CSS gradients.
 - When the card lands, a wave runs out from under it and the landscape turns from drawing to model (`uBuild` in `landscape.tsx`; its `IMPACT` must match the one in `hero.tsx`).
+- Phones run the same animation. One that can't draw the landscape in time (measured behind the loading screen, `slowRef` in `landscape.tsx`) gets fewer pixels while things move and a fresh, full picture every 300 ms at rest.
 - Without WebGL, the hero shows pictures of the card, `public/card/front.webp` and `back.webp`. Retake them, and the share image, if the card's design or words change.

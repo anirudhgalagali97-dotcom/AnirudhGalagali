@@ -330,6 +330,12 @@ class Renderer {
     const oy = c.height - h; // painted into the top-left corner, where drawImage reads it
     gl.viewport(0, oy, w, h);
     const box = s.canvas.getBoundingClientRect();
+    // only the strip on screen, and a little beyond it for the next bit of scrolling
+    const near = s.drawn && s.visible && !this.still;
+    const top = near ? Math.max(0, Math.min(h - 1, Math.floor((-box.top - 160) * dpr))) : 0;
+    const bottom = near ? Math.max(top + 1, Math.min(h, Math.ceil((innerHeight - box.top + 160) * dpr))) : h;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, c.height - bottom, w, bottom - top);
     const a = this.at;
     gl.uniform2f(a.uRes, s.w, s.h);
     gl.uniform2f(a.uOrigin, 0, oy);
@@ -347,7 +353,7 @@ class Renderer {
     gl.uniform3fv(a.uWarm, s.now.warm);
     gl.uniform3fv(a.uTintCol, this.tint.color);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    s.ctx.drawImage(c, 0, 0, w, h, 0, 0, w, h);
+    s.ctx.drawImage(c, 0, top, w, bottom - top, 0, top, w, bottom - top);
     if (!s.drawn) {
       s.drawn = true;
       s.canvas.dataset.live = "true";
@@ -381,7 +387,7 @@ export function Atmosphere({ tone = "paper", tint = null }: { tone?: "paper" | "
       // on Home this waits below the fold: leave the card's entrance the whole machine
       if (location.pathname !== "/" || scrollY > 10 || shared) return begin();
       addEventListener("scroll", begin, { passive: true, once: true });
-      timer = setTimeout(begin, 3400); // the card has landed by now
+      timer = setTimeout(begin, 5000); // the card has landed and the land is built by now
     });
 
     const ro = new ResizeObserver(() => {

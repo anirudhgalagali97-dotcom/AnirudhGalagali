@@ -127,7 +127,7 @@ export default function Hero() {
       if (reduced) return tl.set(canvas, { opacity: 1 });
       const s = stage.s;
       const wide = innerWidth >= 1024;
-      const near = stage.depthFor(stage.zoomLimit(1.95, wide ? 0.82 : 1.06));
+      const near = stage.depthFor(stage.zoomLimit(1.95, wide ? 0.82 : 0.98));
       const mid = stage.centreOffset();
       const TURN = Math.PI * 2;
       return tl
@@ -207,12 +207,11 @@ export default function Hero() {
     (async () => {
       try {
         const body = getComputedStyle(document.body).fontFamily;
-        const [StageMod, portrait] = await Promise.all([
-          import("./card-stage"),
-          loadImage(PORTRAIT.src),
-          document.fonts.load(`600 40px ${body}`),
-          document.fonts.load(`700 40px ${body}`),
-        ]);
+        // only the site's own font: the stand-in behind it is Arial, which Android doesn't have, and asking for
+        // it there fails. A font that won't load must not cost the visitor the card either.
+        const inter = body.split(",")[0];
+        const type = Promise.all([600, 700].map((w) => document.fonts.load(`${w} 40px ${inter}`))).catch(() => {});
+        const [StageMod, portrait] = await Promise.all([import("./card-stage"), loadImage(PORTRAIT.src), type]);
         if (disposed) return;
         const f = drawFront(body);
         await breathe();
@@ -258,8 +257,18 @@ export default function Hero() {
     const onMove = (e: PointerEvent) => {
       stageRef.current?.setPointer((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
     };
+    // a finger that has left the screen looks nowhere: the card settles straight again
+    const onLift = (e: PointerEvent) => {
+      if (e.pointerType === "touch") stageRef.current?.setPointer(0, 0);
+    };
     addEventListener("pointermove", onMove, { passive: true });
-    cleanups.push(() => removeEventListener("pointermove", onMove));
+    addEventListener("pointerup", onLift, { passive: true });
+    addEventListener("pointercancel", onLift, { passive: true });
+    cleanups.push(() => {
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", onLift);
+      removeEventListener("pointercancel", onLift);
+    });
 
     return () => {
       disposed = true;
